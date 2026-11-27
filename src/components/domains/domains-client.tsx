@@ -122,6 +122,7 @@ export function DomainsClient({
     initialFilters.sort,
   );
   const [isSyncing, setIsSyncing] = React.useState(false);
+  const [isBulkProtecting, setIsBulkProtecting] = React.useState(false);
   const [isFetchingList, setIsFetchingList] = React.useState(false);
   const [selectedIds, setSelectedIds] = React.useState<Set<string>>(new Set());
 
@@ -208,6 +209,40 @@ export function DomainsClient({
       router.refresh();
     } finally {
       setIsSyncing(false);
+    }
+  }
+
+  async function handleBulkProtectSelected() {
+    if (selectedIds.size === 0) return;
+    setIsBulkProtecting(true);
+    try {
+      const res = await fetch("/api/domains/bulk-protect", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ domainIds: Array.from(selectedIds) }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        jobs?: Array<{ id: string }>;
+        errors?: Array<{ fqdn?: string; message: string }>;
+        error?: string;
+      };
+      if (!res.ok) {
+        toast.error(data.error ?? "Bulk protection request failed.");
+        return;
+      }
+
+      const okCount = data.jobs?.length ?? 0;
+      const errCount = data.errors?.length ?? 0;
+      toast.success(
+        errCount > 0
+          ? `Prepared ${okCount} Cloudflare protection workflow(s); ${errCount} skipped with notices.`
+          : `Prepared ${okCount} Cloudflare protection workflow(s). Review & approve under Automation.`,
+      );
+      setSelectedIds(new Set());
+      await fetchFilteredDomains({ q: searchText, registrar, status, sort });
+      router.refresh();
+    } finally {
+      setIsBulkProtecting(false);
     }
   }
 
@@ -437,6 +472,21 @@ export function DomainsClient({
             {selectedIds.size} domain{selectedIds.size === 1 ? "" : "s"} selected
           </span>
           <div className="flex flex-wrap items-center gap-2">
+            {canRunAutomation ? (
+              <Button
+                type="button"
+                size="sm"
+                disabled={isBulkProtecting}
+                onClick={() => void handleBulkProtectSelected()}
+              >
+                <ShieldCheckIcon className="size-3.5" aria-hidden="true" />
+                <span>
+                  {isBulkProtecting
+                    ? "Preparing…"
+                    : "Bulk Protect Selected"}
+                </span>
+              </Button>
+            ) : null}
             {canSync ? (
               <Button
                 type="button"

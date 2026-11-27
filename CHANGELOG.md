@@ -4,13 +4,19 @@ All notable changes to **Domyn** will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.8.0-phase7] — 2026-11-27
+
+### Added
+
+- Per-domain fault-isolated Bulk Cloudflare Protection (`POST /api/domains/bulk-protect`), expiration/nameserver drift monitoring, and rollback runbook generation (`src/lib/automation/workflows/bulk-sync.ts`).
+- Standalone background worker runner (`src/workers/job-runner.ts`) and timing-safe cron tick endpoint (`POST /api/internal/jobs/tick`).
+- Full responsive `/automation`, `/audit` (with secret-redacted JSON and CWE-1236-safe CSV export via `/api/audit`), and `/settings` (workspace member RBAC via `/api/workspaces/members` and TOTP 2FA enrollment).
+
 ## [0.7.0-phase6] — 2026-11-27
 
 ### Added
 
-- Collision-safe Subdomain Manager (`src/lib/automation/workflows/subdomain-provision.ts`) with duplicate/DNS conflict prevention, Vercel project attachment & reassignment, dynamic target resolution, and safe teardown.
-- `/api/subdomains`, `/api/subdomains/[id]` (`PATCH`/`DELETE`), and `/api/subdomains/[id]/verify` API endpoints.
-- Full responsive `/subdomains` UI with preset labels (`app`, `portfolio`, `api`, `blog`, `dashboard`), project reassignment dialog, DNS record inspector, and mobile card views.
+- Collision-safe Subdomain Manager (`src/lib/automation/workflows/subdomain-provision.ts`), `/api/subdomains/*`, and `/subdomains` UI.
 
 ## [0.6.0-phase5] — 2026-11-27
 

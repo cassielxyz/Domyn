@@ -1,17 +1,24 @@
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { getAuthenticatedContext } from "@/lib/auth/session";
+import { hasWorkspacePermission } from "@/lib/auth/rbac";
+import { listWorkspaceJobs } from "@/lib/automation/engine";
+import { AutomationClient } from "@/components/automation/automation-client";
 
-export default function AutomationPlaceholderPage() {
+export default async function AutomationPage() {
+  const ctx = await getAuthenticatedContext();
+  if (!ctx) return null;
+
+  const initialJobs = await listWorkspaceJobs(ctx.workspace.id, { limit: 100 });
+  const canRunAutomation = hasWorkspacePermission(ctx.role, "automation:run");
+  const canApproveNameservers = hasWorkspacePermission(
+    ctx.role,
+    "domain:approve_nameservers",
+  );
+
   return (
-    <Card className="border-border bg-card shadow-none">
-      <CardHeader>
-        <CardTitle>Automation Jobs</CardTitle>
-        <CardDescription>
-          Monitor state-driven workflows, nameserver approvals, propagation, and SSL checks.
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="text-sm text-muted-foreground">
-        Automation job monitoring will be enabled in Phase 4.
-      </CardContent>
-    </Card>
+    <AutomationClient
+      initialJobs={initialJobs}
+      canRunAutomation={canRunAutomation}
+      canApproveNameservers={canApproveNameservers}
+    />
   );
 }
