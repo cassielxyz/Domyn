@@ -36,3 +36,6 @@ strix_runs/
 .aicb/
 .DS_Store
 Thumbs.db
+
+.vercel
+.env*
