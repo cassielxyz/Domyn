@@ -1,0 +1,37 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Next.js / Build outputs
+.next/
+out/
+build/
+dist/
+*.tsbuildinfo
+next-env.d.ts
+
+# Environment & Secrets (NEVER commit secrets)
+.env
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
+*.pem
+*.key
+
+# Local database & generated state
+.data/
+*.sqlite
+*.db
+
+# Testing & Coverage
+coverage/
+playwright-report/
+test-results/
+.playwright-cli/
+strix_runs/
+
+# Local IDE / Agent state
+.aicb/
+.DS_Store
+Thumbs.db
