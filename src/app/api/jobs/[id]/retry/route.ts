@@ -7,6 +7,7 @@ import {
   transitionJobState,
 } from "@/lib/automation/engine";
 import "@/lib/automation/workflows/cloudflare-protect";
+import "@/lib/automation/workflows/vercel-attach";
 
 export async function POST(
   request: NextRequest,

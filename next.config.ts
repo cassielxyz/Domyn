@@ -1,6 +1,7 @@
 import type { NextConfig } from "next";
 
 const isProd = process.env.NODE_ENV === "production";
+const useHttpsEnforcement = isProd && process.env.DOMYN_LOCAL_HTTP !== "1";
 
 const cspDirectives = [
   "default-src 'self'",
@@ -13,7 +14,7 @@ const cspDirectives = [
   "base-uri 'none'",
   "form-action 'self'",
   "frame-ancestors 'none'",
-  ...(isProd ? ["upgrade-insecure-requests"] : []),
+  ...(useHttpsEnforcement ? ["upgrade-insecure-requests"] : []),
 ].join("; ");
 
 const securityHeaders = [
@@ -41,7 +42,7 @@ const securityHeaders = [
     key: "Cross-Origin-Opener-Policy",
     value: "same-origin",
   },
-  ...(isProd
+  ...(useHttpsEnforcement
     ? [
         {
           key: "Strict-Transport-Security",

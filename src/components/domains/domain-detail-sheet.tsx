@@ -43,6 +43,7 @@ import {
 } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { CloudflareProtectPanel } from "@/components/automation/cloudflare-protect-panel";
+import { VercelAttachPanel } from "@/components/automation/vercel-attach-panel";
 
 function formatRegistrarName(provider: string): string {
   if (provider === "external_unconnected") return "Manual / External";
@@ -118,12 +119,10 @@ export function DomainDetailSheet({
   const [detail, setDetail] = React.useState<DomainDetailDto | null>(null);
   const [loading, setLoading] = React.useState(Boolean(open && domainId));
   const [error, setError] = React.useState<string | null>(null);
-  const [actionNotice, setActionNotice] = React.useState<string | null>(null);
 
   const loadDomain = React.useCallback(async (id: string) => {
     setLoading(true);
     setError(null);
-    setActionNotice(null);
     try {
       const res = await fetch(`/api/domains/${encodeURIComponent(id)}`);
       const payload = (await res.json().catch(() => ({}))) as {
@@ -244,20 +243,7 @@ export function DomainDetailSheet({
                         {recommended.description}
                       </p>
                     </div>
-                    {recommended.phaseTarget === "vercel" ? (
-                      <Button
-                        type="button"
-                        size="sm"
-                        className="shrink-0"
-                        onClick={() =>
-                          setActionNotice(
-                            "Vercel project binding automation unlocks in Phase 5.",
-                          )
-                        }
-                      >
-                        {recommended.actionLabel}
-                      </Button>
-                    ) : recommended.phaseTarget === "complete" ? (
+                    {recommended.phaseTarget === "complete" ? (
                       <Badge
                         variant="outline"
                         className="shrink-0 max-w-full whitespace-normal text-left border-[var(--status-success-border)] bg-[var(--status-success-bg)] text-[var(--status-success-fg)]"
@@ -268,14 +254,6 @@ export function DomainDetailSheet({
                     ) : null}
                   </CardContent>
                 </Card>
-              ) : null}
-
-              {actionNotice ? (
-                <Alert>
-                  <ShieldCheckIcon className="size-4" />
-                  <AlertTitle>Automation Preview</AlertTitle>
-                  <AlertDescription>{actionNotice}</AlertDescription>
-                </Alert>
               ) : null}
 
               {/* Autonomous Cloudflare Protection Workflow */}
@@ -303,6 +281,23 @@ export function DomainDetailSheet({
                 }
                 canRunAutomation={canRunAutomation}
                 canApproveNameservers={canApproveNameservers}
+                onUpdated={() => {
+                  if (domainId) void loadDomain(domainId);
+                  onDomainUpdated?.();
+                }}
+              />
+
+              {/* Vercel Deployment & Dynamic DNS Workflow */}
+              <VercelAttachPanel
+                domainId={detail.id}
+                domainFqdn={detail.fqdn}
+                cloudflareStatus={detail.cloudflareStatus}
+                existingMappingCount={detail.vercelMappings.length}
+                initialJobId={
+                  detail.recentJobs.find((j) => j.jobType === "vercel_attach")
+                    ?.id ?? null
+                }
+                canRunAutomation={canRunAutomation}
                 onUpdated={() => {
                   if (domainId) void loadDomain(domainId);
                   onDomainUpdated?.();

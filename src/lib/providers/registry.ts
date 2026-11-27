@@ -589,31 +589,38 @@ export async function fetchVercelDomainDnsConfig(
   if (isMockProviderMode()) {
     const state = getMockWorkspaceState(workspaceId);
     const custom = state.vercelDomainConfigs.get(fqdn);
-    if (custom) return custom;
+
+    const recommendedIPv4 = custom?.recommendedIPv4 ?? [
+      { rank: 1, value: ["76.76.21.21"] },
+    ];
+    const recommendedCNAME = custom?.recommendedCNAME ?? [
+      { rank: 1, value: "cname.vercel-dns.com" },
+    ];
+    const expectedIps = new Set(recommendedIPv4.flatMap((r) => r.value));
+    const expectedCname = recommendedCNAME[0]?.value ?? "cname.vercel-dns.com";
 
     const labelCount = fqdn.split(".").length;
     const isApex = labelCount <= 2;
-    // Check if Cloudflare mock zone already has matching A/CNAME records
     const apexDomain = fqdn.split(".").slice(-2).join(".");
     const zone = state.cloudflareZones.get(apexDomain);
     const cfRecs = zone ? state.cloudflareRecords.get(zone.cfZoneId) ?? [] : [];
     const hasExpectedA = cfRecs.some(
-      (r) => r.type === "A" && r.name === fqdn && r.content === "76.76.21.21",
+      (r) => r.type === "A" && r.name === fqdn && expectedIps.has(r.content),
     );
     const hasExpectedCname = cfRecs.some(
       (r) =>
         r.type === "CNAME" &&
         r.name === fqdn &&
-        r.content === "cname.vercel-dns.com",
+        r.content.toLowerCase() === expectedCname.toLowerCase(),
     );
     const configured = isApex ? hasExpectedA : hasExpectedCname;
 
     return {
       configuredBy: configured ? (isApex ? "A" : "CNAME") : null,
       misconfigured: !configured,
-      recommendedIPv4: [{ rank: 1, value: ["76.76.21.21"] }],
-      recommendedCNAME: [{ rank: 1, value: "cname.vercel-dns.com" }],
-      acceptedChallenges: ["dns-01", "http-01"],
+      recommendedIPv4,
+      recommendedCNAME,
+      acceptedChallenges: custom?.acceptedChallenges ?? ["dns-01", "http-01"],
     };
   }
   return getVercelDomainConfig(creds, fqdn, teamId);

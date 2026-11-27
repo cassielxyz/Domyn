@@ -60,7 +60,10 @@ async function initSingletonDb(): Promise<DomynDb> {
 
   const pglitePath = process.env.DOMYN_PGLITE_PATH ?? "./.data/domyn-pglite";
   if (pglitePath !== "memory://") {
-    const absPath = path.resolve(process.cwd(), pglitePath);
+    const absPath = path.resolve(
+      /*turbopackIgnore: true*/ process.cwd(),
+      pglitePath,
+    );
     fs.mkdirSync(absPath, { recursive: true });
   }
 

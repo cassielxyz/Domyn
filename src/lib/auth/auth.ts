@@ -69,10 +69,16 @@ function createAuthInstance(db: Awaited<ReturnType<typeof getDb>>) {
         process.env.DOMYN_FORCE_RATE_LIMIT === "true",
       storage: "database",
       window: 60,
-      max: 100,
+      max: Number(process.env.DOMYN_AUTH_GLOBAL_LIMIT ?? 100),
       customRules: {
-        "/api/auth/sign-in/email": { window: 60, max: 10 },
-        "/api/auth/sign-up/email": { window: 60, max: 5 },
+        "/sign-in/email": {
+          window: 60,
+          max: Number(process.env.DOMYN_AUTH_SIGNIN_LIMIT ?? 10),
+        },
+        "/sign-up/email": {
+          window: 60,
+          max: Number(process.env.DOMYN_AUTH_SIGNUP_LIMIT ?? 5),
+        },
       },
     },
     advanced: {
