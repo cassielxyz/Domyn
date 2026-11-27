@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import {
   CheckCircle2Icon,
   ClockIcon,
@@ -549,10 +550,17 @@ export function DomainDetailSheet({
 
                   {/* Subdomains Summary */}
                   <div className="flex flex-col gap-2">
-                    <h3 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                      <LayersIcon className="size-3.5" aria-hidden="true" />
-                      Tracked Subdomains ({detail.subdomains.length})
-                    </h3>
+                    <div className="flex items-center justify-between gap-2">
+                      <h3 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                        <LayersIcon className="size-3.5" aria-hidden="true" />
+                        Tracked Subdomains ({detail.subdomains.length})
+                      </h3>
+                      <Button asChild variant="outline" size="xs">
+                        <Link href={`/subdomains?domainId=${encodeURIComponent(detail.id)}`}>
+                          Manage Subdomains
+                        </Link>
+                      </Button>
+                    </div>
                     {detail.subdomains.length === 0 ? (
                       <p className="text-sm text-muted-foreground">
                         No subdomain records discovered yet.

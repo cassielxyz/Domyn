@@ -1,31 +1,31 @@
 # PROGRESS.md — Domyn Checkpoint Ledger
 
-**Current Phase:** Phase 6 — Subdomain Manager (**In Progress**)  
-**Completed Phases:** Phase 0, Phase 1, Phase 2, Phase 3, Phase 4, Phase 5
+**Current Phase:** Phase 7 — Advanced Automation, Bulk Ops, Monitoring, Audit & Settings (**In Progress**)  
+**Completed Phases:** Phase 0, Phase 1, Phase 2, Phase 3, Phase 4, Phase 5, Phase 6
 
 ---
 
-## Checkpoint 5.1 — Phase 5: Vercel Automation
+## Checkpoint 6.1 — Phase 6: Subdomain Manager
 
 **Completed At:** 2026-11-27  
 **Status:** Complete & Verified
 
 ### Completed Tasks
 
-1. **Dynamic Vercel Attachment & DNS Reconciliation (`src/lib/automation/workflows/vercel-attach.ts`):**
-   - Built Vercel teams/projects sync, `/v10/projects/{id}/domains` attachment (apex + optional 308 `www` redirect), automated `_vercel` TXT verification challenge resolution inside Cloudflare (`proxied: false`), and dynamic target extraction from `GET /v6/domains/{domain}/config` (`recommendedIPv4` / `recommendedCNAME`, never hardcoded).
-   - Non-destructively reconciles Cloudflare apex/www records while keeping `MX`, SPF/DKIM/DMARC `TXT`, `SRV`, and `CAA` untouched.
-   - Added `continueDomainProcess` orchestrating Cloudflare Protect -> Vercel Attach transitions.
-2. **APIs & UI (`src/app/api/vercel/projects`, `src/app/api/domains/[id]/attach-vercel`, `continue`, `VercelAttachPanel`):**
-   - Integrated `VercelAttachPanel` inside `DomainDetailSheet`, displaying Vercel teams/projects selector, `www` redirect option, live workflow steps, and manual DNS fallback instructions.
+1. **Subdomain Automation & Conflict Guard (`src/lib/automation/workflows/subdomain-provision.ts`):**
+   - Built creation, Vercel attachment, dynamic target lookup (`/v6/domains/{domain}/config`), Cloudflare DNS provisioning (`proxied: false` for Vercel routing), authoritative DNS/TLS verification, project reassignment (`PATCH`), and safe teardown (`DELETE`, deleting only Domyn-managed subdomain records and leaving `MX`/SPF/`TXT` untouched).
+   - Enforced duplicate subdomain and existing DNS record collision checks (`A`, `AAAA`, `CNAME`, `MX`, `SRV`, `NS`) plus reserved verification label protection.
+2. **APIs & UI (`src/app/api/subdomains/**`, `src/app/(dashboard)/subdomains/page.tsx`):**
+   - Implemented `GET/POST /api/subdomains`, `PATCH/DELETE /api/subdomains/[id]`, and `POST /api/subdomains/[id]/verify`.
+   - Built responsive `/subdomains` UI with preset buttons (`app`, `portfolio`, `api`, `blog`, `dashboard`), Vercel project selector, custom DNS fallback, DNS record inspector, Reassign modal, Verify, Delete confirmation dialog, and 375px mobile cards.
 
 ### Verification & Test Results
 
 - `pnpm typecheck`: **PASS**
 - `pnpm lint`: **PASS**
-- `pnpm test`: **PASS** (8 files, 25 tests including `vercel-attach.test.ts` testing custom dynamic targets and `_vercel` TXT challenges)
-- `pnpm test:e2e`: **PASS** (5 E2E specs against production `next build && next start` server)
+- `pnpm test`: **PASS** (9 files, 26 tests including `subdomain-provision.test.ts`)
+- `pnpm test:e2e`: **PASS** (6 E2E specs against production `next build && next start`)
 
 ### Next Implementation Task
 
-- **Phase 6 — Subdomain Manager:** Automated `app/portfolio/api/blog/dashboard` subdomain provisioning, DNS/record conflict prevention, Vercel project attachment & reassignment, safe deletion, `/api/subdomains/*`, and `/subdomains` UI.
+- **Phase 7 — Advanced Automation, Bulk Ops & Audit:** Bulk Cloudflare Protection orchestration with per-domain fault isolation, periodic expiration/drift checks, `POST /api/internal/jobs/tick` cron worker + `src/workers/job-runner.ts`, full `/automation` & `/audit` pages (sanitized JSON/CSV export), and workspace RBAC/TOTP 2FA `/settings`.

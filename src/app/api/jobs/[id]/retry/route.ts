@@ -8,6 +8,7 @@ import {
 } from "@/lib/automation/engine";
 import "@/lib/automation/workflows/cloudflare-protect";
 import "@/lib/automation/workflows/vercel-attach";
+import "@/lib/automation/workflows/subdomain-provision";
 
 export async function POST(
   request: NextRequest,

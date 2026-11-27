@@ -1,17 +1,36 @@
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { getAuthenticatedContext } from "@/lib/auth/session";
+import { hasWorkspacePermission } from "@/lib/auth/rbac";
+import { listWorkspaceSubdomains } from "@/lib/automation/workflows/subdomain-provision";
+import { listWorkspaceVercelProjects } from "@/lib/automation/workflows/vercel-attach";
+import { listWorkspaceDomains } from "@/lib/sync/discovery";
+import { SubdomainsClient } from "@/components/subdomains/subdomains-client";
 
-export default function SubdomainsPlaceholderPage() {
+export default async function SubdomainsPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const ctx = await getAuthenticatedContext();
+  if (!ctx) return null;
+
+  const sp = await searchParams;
+  const domainId = typeof sp.domainId === "string" ? sp.domainId : null;
+
+  const [initialSubdomains, domains, vercelProjectsData] = await Promise.all([
+    listWorkspaceSubdomains(ctx.workspace.id),
+    listWorkspaceDomains(ctx.workspace.id),
+    listWorkspaceVercelProjects(ctx.workspace.id),
+  ]);
+
+  const canManage = hasWorkspacePermission(ctx.role, "subdomain:manage");
+
   return (
-    <Card className="border-border bg-card shadow-none">
-      <CardHeader>
-        <CardTitle>Subdomain Manager</CardTitle>
-        <CardDescription>
-          Create and map subdomains to Vercel projects with automated Cloudflare DNS.
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="text-sm text-muted-foreground">
-        Subdomain management will be enabled in Phase 6.
-      </CardContent>
-    </Card>
+    <SubdomainsClient
+      initialSubdomains={initialSubdomains}
+      domains={domains}
+      projects={vercelProjectsData.projects}
+      initialDomainId={domainId}
+      canManage={canManage}
+    />
   );
 }

@@ -235,6 +235,8 @@ export function handleApiError(error: unknown): NextResponse {
     message.includes("blocked") ||
     message.includes("Duplicate") ||
     message.includes("already exists") ||
+    message.includes("conflicts") ||
+    message.includes("reserved") ||
     message.includes("not found") ||
     message.includes("cannot");
 
