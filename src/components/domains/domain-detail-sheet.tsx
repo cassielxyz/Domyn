@@ -42,6 +42,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { CloudflareProtectPanel } from "@/components/automation/cloudflare-protect-panel";
 
 function formatRegistrarName(provider: string): string {
   if (provider === "external_unconnected") return "Manual / External";
@@ -103,10 +104,16 @@ export function DomainDetailSheet({
   domainId,
   open,
   onOpenChange,
+  canRunAutomation = false,
+  canApproveNameservers = false,
+  onDomainUpdated,
 }: {
   domainId: string | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  canRunAutomation?: boolean;
+  canApproveNameservers?: boolean;
+  onDomainUpdated?: () => void;
 }) {
   const [detail, setDetail] = React.useState<DomainDetailDto | null>(null);
   const [loading, setLoading] = React.useState(Boolean(open && domainId));
@@ -237,22 +244,20 @@ export function DomainDetailSheet({
                         {recommended.description}
                       </p>
                     </div>
-                    {recommended.phaseTarget !== "complete" ? (
+                    {recommended.phaseTarget === "vercel" ? (
                       <Button
                         type="button"
                         size="sm"
                         className="shrink-0"
                         onClick={() =>
                           setActionNotice(
-                            recommended.phaseTarget === "cloudflare"
-                              ? "Cloudflare Protection automation workflow unlocks in Phase 4."
-                              : "Vercel project binding automation unlocks in Phase 5.",
+                            "Vercel project binding automation unlocks in Phase 5.",
                           )
                         }
                       >
                         {recommended.actionLabel}
                       </Button>
-                    ) : (
+                    ) : recommended.phaseTarget === "complete" ? (
                       <Badge
                         variant="outline"
                         className="shrink-0 max-w-full whitespace-normal text-left border-[var(--status-success-border)] bg-[var(--status-success-bg)] text-[var(--status-success-fg)]"
@@ -260,7 +265,7 @@ export function DomainDetailSheet({
                         <CheckCircle2Icon className="size-3.5 shrink-0" aria-hidden="true" />
                         <span>Verified Ready</span>
                       </Badge>
-                    )}
+                    ) : null}
                   </CardContent>
                 </Card>
               ) : null}
@@ -272,6 +277,37 @@ export function DomainDetailSheet({
                   <AlertDescription>{actionNotice}</AlertDescription>
                 </Alert>
               ) : null}
+
+              {/* Autonomous Cloudflare Protection Workflow */}
+              <CloudflareProtectPanel
+                domainId={detail.id}
+                domainFqdn={detail.fqdn}
+                cloudflareStatus={detail.cloudflareStatus}
+                initialActiveJobId={
+                  detail.recentJobs.find(
+                    (j) =>
+                      j.jobType === "cloudflare_protect" &&
+                      [
+                        "pending",
+                        "validating",
+                        "awaiting_approval",
+                        "configuring",
+                        "propagating",
+                        "verifying",
+                        "requires_manual_action",
+                      ].includes(j.state),
+                  )?.id ??
+                  detail.recentJobs.find((j) => j.jobType === "cloudflare_protect")
+                    ?.id ??
+                  null
+                }
+                canRunAutomation={canRunAutomation}
+                canApproveNameservers={canApproveNameservers}
+                onUpdated={() => {
+                  if (domainId) void loadDomain(domainId);
+                  onDomainUpdated?.();
+                }}
+              />
 
               {/* Status Checklist Grid */}
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">

@@ -33,6 +33,11 @@ export default async function DomainsPage({
   });
 
   const canSync = hasWorkspacePermission(ctx.role, "domain:sync");
+  const canRunAutomation = hasWorkspacePermission(ctx.role, "automation:run");
+  const canApproveNameservers = hasWorkspacePermission(
+    ctx.role,
+    "domain:approve_nameservers",
+  );
 
   return (
     <DomainsClient
@@ -40,6 +45,8 @@ export default async function DomainsPage({
       initialFilters={{ q, registrar, status, sort }}
       initialSelectedDomainId={selectedDomainId}
       canSync={canSync}
+      canRunAutomation={canRunAutomation}
+      canApproveNameservers={canApproveNameservers}
     />
   );
 }

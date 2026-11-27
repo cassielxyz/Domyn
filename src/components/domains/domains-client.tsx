@@ -103,11 +103,15 @@ export function DomainsClient({
   initialFilters,
   initialSelectedDomainId,
   canSync,
+  canRunAutomation,
+  canApproveNameservers,
 }: {
   initialDomains: DomainListItem[];
   initialFilters: DomainFiltersState;
   initialSelectedDomainId: string | null;
   canSync: boolean;
+  canRunAutomation: boolean;
+  canApproveNameservers: boolean;
 }) {
   const router = useRouter();
   const [domains, setDomains] = React.useState<DomainListItem[]>(initialDomains);
@@ -776,6 +780,12 @@ export function DomainsClient({
         open={Boolean(detailDomainId)}
         onOpenChange={(open) => {
           if (!open) setDetailDomainId(null);
+        }}
+        canRunAutomation={canRunAutomation}
+        canApproveNameservers={canApproveNameservers}
+        onDomainUpdated={() => {
+          void fetchFilteredDomains({ q: searchText, registrar, status, sort });
+          router.refresh();
         }}
       />
     </div>

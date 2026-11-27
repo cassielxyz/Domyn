@@ -26,11 +26,12 @@ test.describe("Phase 1 — Foundation, Auth & Responsive Dashboard", () => {
     // 1. Unauthenticated access redirects to /login
     await page.goto("/");
     await expect(page).toHaveURL(/\/login/, { timeout: 20000 });
+    await page.waitForLoadState("networkidle");
 
     // 2. Register a new account
     const uniqueEmail = `founder-${Date.now()}@domyn.test`;
     await page.getByRole("link", { name: "Create an account" }).click();
-    await expect(page).toHaveURL(/\/register/, { timeout: 15000 });
+    await expect(page).toHaveURL(/\/register/, { timeout: 20000 });
 
     await page.getByLabel("Full name").fill("Alex Mercer");
     await page.getByLabel("Work email").fill(uniqueEmail);

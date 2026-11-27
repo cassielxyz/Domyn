@@ -1,4 +1,6 @@
 import crypto from "node:crypto";
+import os from "node:os";
+import path from "node:path";
 import { defineConfig, devices } from "@playwright/test";
 
 const PORT = Number(process.env.PLAYWRIGHT_PORT ?? 3100);
@@ -37,7 +39,7 @@ export default defineConfig({
       BETTER_AUTH_SECRET: EPHEMERAL_AUTH_SECRET,
       DOMYN_MASTER_KEY: EPHEMERAL_MASTER_KEY,
       DOMYN_DB_MODE: "pglite",
-      DOMYN_PGLITE_PATH: "./.data/domyn-e2e-pglite",
+      DOMYN_PGLITE_PATH: path.join(os.tmpdir(), `domyn-e2e-pglite-${PORT}`),
       DOMYN_PROVIDER_MODE: "mock",
     },
   },
