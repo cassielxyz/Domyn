@@ -186,10 +186,17 @@ function assertSameOriginIfPresent(
       // ignore malformed env
     }
   }
-  const host = hdrs.get("x-forwarded-host") ?? hdrs.get("host");
-  const proto = hdrs.get("x-forwarded-proto") ?? (appUrl?.startsWith("https://") ? "https" : "http");
-  if (host) {
-    allowedOrigins.add(`${proto}://${host}`);
+  const rawHost = (hdrs.get("x-forwarded-host") ?? hdrs.get("host"))
+    ?.split(",")[0]
+    ?.trim();
+  const rawProto = (
+    hdrs.get("x-forwarded-proto") ??
+    (appUrl?.startsWith("https://") ? "https" : "http")
+  )
+    .split(",")[0]
+    ?.trim();
+  if (rawHost && rawProto) {
+    allowedOrigins.add(`${rawProto}://${rawHost}`);
   }
 
   if (!allowedOrigins.has(parsedOrigin.origin)) {

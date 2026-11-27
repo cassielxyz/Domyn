@@ -58,12 +58,13 @@ async function initSingletonDb(): Promise<DomynDb> {
     return db;
   }
 
-  const pglitePath = process.env.DOMYN_PGLITE_PATH ?? "./.data/domyn-pglite";
+  const defaultPglitePath =
+    process.env.VERCEL === "1" ? "/tmp/domyn-pglite" : "./.data/domyn-pglite";
+  const pglitePath = process.env.DOMYN_PGLITE_PATH ?? defaultPglitePath;
   if (pglitePath !== "memory://") {
-    const absPath = path.resolve(
-      /*turbopackIgnore: true*/ process.cwd(),
-      pglitePath,
-    );
+    const absPath = path.isAbsolute(pglitePath)
+      ? pglitePath
+      : path.resolve(/*turbopackIgnore: true*/ process.cwd(), pglitePath);
     fs.mkdirSync(absPath, { recursive: true });
   }
 

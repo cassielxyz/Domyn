@@ -15,11 +15,15 @@ type GlobalAuthCache = {
 const globalAuthCache = globalThis as unknown as GlobalAuthCache;
 
 function resolveBaseUrl(): string {
-  return (
-    process.env.BETTER_AUTH_URL ??
-    process.env.NEXT_PUBLIC_APP_URL ??
-    "http://localhost:3000"
-  );
+  if (process.env.BETTER_AUTH_URL) return process.env.BETTER_AUTH_URL;
+  if (process.env.NEXT_PUBLIC_APP_URL) return process.env.NEXT_PUBLIC_APP_URL;
+  if (process.env.VERCEL_PROJECT_PRODUCTION_URL) {
+    return `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`;
+  }
+  if (process.env.VERCEL_URL) {
+    return `https://${process.env.VERCEL_URL}`;
+  }
+  return "http://localhost:3000";
 }
 
 function resolveTrustedOrigins(baseUrl: string): string[] {
@@ -29,6 +33,15 @@ function resolveTrustedOrigins(baseUrl: string): string[] {
     "http://127.0.0.1:3000",
     "http://127.0.0.1:3100",
   ];
+  for (const vercelHost of [
+    process.env.VERCEL_PROJECT_PRODUCTION_URL,
+    process.env.VERCEL_BRANCH_URL,
+    process.env.VERCEL_URL,
+  ]) {
+    if (vercelHost) {
+      defaults.push(`https://${vercelHost}`);
+    }
+  }
   const extra = (process.env.BETTER_AUTH_TRUSTED_ORIGINS ?? "")
     .split(",")
     .map((s) => s.trim())
