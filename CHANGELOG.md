@@ -4,13 +4,19 @@ All notable changes to **Domyn** will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.0.0-phase8] — 2026-11-27
+
+### Added & Hardened
+
+- Cross-origin CSRF protection in `requireWorkspaceRole` (`src/lib/auth/session.ts`) with `authz.cross_origin_denied` audit events.
+- Strengthened secret redaction in `src/lib/security/redact.ts` covering camelCase/snakeCase API tokens, TOTP setup URIs, backup codes, and envelope fields.
+- Full OWASP ASVS v5.0 security verification suite (`tests/security/asvs-security.test.ts`), production responsive/accessibility/header Playwright sweep (`tests/e2e/phase8-production.spec.ts`), and `DEPLOYMENT.md` (with PostgreSQL, worker/cron, and Strix CI/Cloud instructions).
+
 ## [0.8.0-phase7] — 2026-11-27
 
 ### Added
 
-- Per-domain fault-isolated Bulk Cloudflare Protection (`POST /api/domains/bulk-protect`), expiration/nameserver drift monitoring, and rollback runbook generation (`src/lib/automation/workflows/bulk-sync.ts`).
-- Standalone background worker runner (`src/workers/job-runner.ts`) and timing-safe cron tick endpoint (`POST /api/internal/jobs/tick`).
-- Full responsive `/automation`, `/audit` (with secret-redacted JSON and CWE-1236-safe CSV export via `/api/audit`), and `/settings` (workspace member RBAC via `/api/workspaces/members` and TOTP 2FA enrollment).
+- Bulk Cloudflare Protection (`POST /api/domains/bulk-protect`), expiration/drift monitoring, rollback runbooks, standalone worker (`src/workers/job-runner.ts`), `POST /api/internal/jobs/tick`, and `/automation`, `/audit`, and `/settings` UIs.
 
 ## [0.7.0-phase6] — 2026-11-27
 

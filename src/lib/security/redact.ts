@@ -1,7 +1,7 @@
 // ASVS 16.2 / 16.5: Never persist or return secrets, tokens, or auth headers in logs or errors.
 
 const SENSITIVE_KEY_RE =
-  /^(api[_-]?key|api[_-]?secret|secret|token|access[_-]?token|refresh[_-]?token|password|passphrase|authorization|cookie|set-cookie|sso-key|private[_-]?key|ciphertext|auth[_-]?tag|salt|iv|master[_-]?key)$/i;
+  /^(?:token|password|passphrase|credential|credentials|authorization|cookie|set-cookie|sso-key|secret|.*(?:api[_-]?(?:key|secret|token)|(?:access|refresh|id|auth|bearer|oauth)[_-]?token|private[_-]?key|client[_-]?secret|master[_-]?key|ciphertext(?:b64)?|auth[_-]?tag(?:b64)?|salt(?:b64)?|iv(?:b64)?|totp[_-]?(?:uri|secret)|backup[_-]?codes))$/i;
 
 const TOKEN_PATTERNS: Array<[RegExp, string]> = [
   [/Bearer\s+[A-Za-z0-9._~+/=-]+/gi, "Bearer [REDACTED]"],

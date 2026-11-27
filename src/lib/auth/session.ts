@@ -164,11 +164,66 @@ export async function getAuthenticatedContext(
   };
 }
 
+function assertSameOriginIfPresent(
+  hdrs: Headers,
+): void {
+  const originHeader = hdrs.get("origin");
+  if (!originHeader) return;
+
+  let parsedOrigin: URL;
+  try {
+    parsedOrigin = new URL(originHeader);
+  } catch {
+    throw new AuthzError(403, "Malformed request origin.");
+  }
+
+  const allowedOrigins = new Set<string>();
+  const appUrl = process.env.BETTER_AUTH_URL ?? process.env.NEXT_PUBLIC_APP_URL;
+  if (appUrl) {
+    try {
+      allowedOrigins.add(new URL(appUrl).origin);
+    } catch {
+      // ignore malformed env
+    }
+  }
+  const host = hdrs.get("x-forwarded-host") ?? hdrs.get("host");
+  const proto = hdrs.get("x-forwarded-proto") ?? (appUrl?.startsWith("https://") ? "https" : "http");
+  if (host) {
+    allowedOrigins.add(`${proto}://${host}`);
+  }
+
+  if (!allowedOrigins.has(parsedOrigin.origin)) {
+    throw new AuthzError(403, "Cross-origin state-changing request rejected.");
+  }
+}
+
 export async function requireWorkspaceRole(
   permission: DomynPermission,
   requestHeaders?: Headers,
   requestedWorkspaceId?: string,
 ): Promise<AuthenticatedContext> {
+  if (requestHeaders) {
+    try {
+      assertSameOriginIfPresent(requestHeaders);
+    } catch (err) {
+      if (err instanceof AuthzError) {
+        const ctxMaybe = await getAuthenticatedContext(requestHeaders).catch(() => null);
+        if (ctxMaybe) {
+          await recordAuditEvent({
+            workspaceId: ctxMaybe.workspace.id,
+            actorUserId: ctxMaybe.user.id,
+            action: "authz.cross_origin_denied",
+            resourceType: "origin",
+            resourceId: requestHeaders.get("origin"),
+            outcome: "denied",
+            ipAddress: ctxMaybe.ipAddress,
+            userAgent: ctxMaybe.userAgent,
+          });
+        }
+      }
+      throw err;
+    }
+  }
   const ctx = await getAuthenticatedContext(requestHeaders);
   if (!ctx) {
     throw new AuthzError(401, "Authentication required.");
