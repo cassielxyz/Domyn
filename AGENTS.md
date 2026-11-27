@@ -59,3 +59,13 @@ All skills below were inspected and verified readable on disk during Phase 0.
 - **Database:** PostgreSQL schema via Drizzle ORM (`drizzle-orm/pg-core`). Supports external PostgreSQL (`DATABASE_URL`) and zero-config local embedded PostgreSQL (`PGlite`) for offline/Windows development and isolated tests.
 - **UI Standards:** Light mode default, crisp monochrome palette with minimal `#2563EB` blue accent, semantic tokens only (never raw color values inside components), `gap-*` instead of `space-y-*`, `FieldGroup`/`Field` for forms, visible `:focus-visible` rings, `tabular-nums` for DNS/dates/IPs, and explicit `prefers-reduced-motion` support.
 - **Verification Gate:** Before marking any phase or task complete, run `pnpm typecheck`, `pnpm lint`, `pnpm test`, and (for UI changes) Playwright viewport checks (`375px`, `768px`, `1024px`, `1440px`) with zero console errors.
+
+<!-- BEGIN:nextjs-agent-rules -->
+
+## This is NOT the Next.js you know
+
+This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
+
+This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
+
+<!-- END:nextjs-agent-rules -->

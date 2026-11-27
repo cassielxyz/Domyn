@@ -1,0 +1,5 @@
+allowBuilds:
+  esbuild: true
+minimumReleaseAgeExclude:
+  - '@electric-sql/pglite@0.6.1'
+  - lucide-react@1.82.0

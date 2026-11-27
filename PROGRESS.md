@@ -1,56 +1,36 @@
 # PROGRESS.md — Domyn Checkpoint Ledger
 
-**Current Phase:** Phase 0 — Research & Initialization (**Completed**)  
-**Next Milestone:** Phase 1 — Application Foundation (Next.js + Drizzle PostgreSQL + Better Auth + Responsive Shell + Overview Dashboard)
+**Current Phase:** Phase 2 — Provider Connections (**In Progress**)  
+**Completed Phases:** Phase 0, Phase 1
 
 ---
 
-## Checkpoint 0.1 — Phase 0: Environment, Skills, API Research & Core Specs
+## Checkpoint 1.1 — Phase 1: Application Foundation
 
 **Completed At:** 2026-11-27  
-**Status:** Complete
+**Status:** Complete & Verified
 
 ### Completed Tasks
 
-1. **Workspace & Toolchain Inspection:**
-   - OS: Windows (`Microsoft Windows NT 10.0.26300.0`)
-   - Node.js `v24.14.1`, pnpm `11.24.0`, npm `11.11.0`, Python `3.14.6`, Git `2.53.0.windows.1`, GitHub CLI `2.100.0`, `playwright-cli` `0.1.19`.
-   - Verified `docker` and `psql` are not installed natively on the Windows host; designed database architecture around PostgreSQL (`drizzle-orm/pg-core`) supporting external `DATABASE_URL` and zero-config embedded PostgreSQL (`@electric-sql/pglite`) for local dev/tests.
-2. **Skill Audit & Project-Local Installation:**
-   - Verified existing global skills: `ui-ux-pro-max`, `shadcn` / `shadcn-ui`, `frontend-design`, `web-design-guidelines`, `vercel-react-best-practices`, `vercel-composition-patterns`, `emil-design-eng`, `cloudflare`, `playwright-cli`, `webapp-testing`, `better-auth-*`, `supabase-postgres-best-practices`, `superpowers`, and `strix` suite.
-   - Installed missing project-local OWASP ASVS v5.0 skills into `.agents/skills/` from `OWASP/secure-agent-playbook` (`security-guidance` with 81 ASVS 5.0 reference files + `code-review-security` with plays & finding templates) and verified readability on disk.
-   - Verified Strix compatibility constraint (`usestrix/strix` repo verified; local `strix` CLI and Docker are not installed on Windows host) and documented local ASVS/Playwright + CI/Cloud Strix workflow in `AGENTS.md` and `SECURITY.md`.
-3. **Official Provider API Research:**
-   - Researched and documented official auth, endpoints, rate limits, and limitations for **GoDaddy** (1+ domain DNS threshold, 50+ bulk availability, PAT vs deprecating `sso-key`, UI-only DNSSEC on some tiers), **Namecheap** (XML API, IPv4 allowlist max 20 IPs, 20-domain/\$50 eligibility, `setHosts` full-zone replacement hazard, no DNSSEC API), **Name.com** (`/core/v1` & `/v4`, Basic Auth + mandatory `Content-Type: application/json`, native DNSSEC DS endpoints), **Cloudflare** (scoped API tokens, `scan/trigger` + `scan/review` replacing legacy `/scan`, proxy exclusions, Universal SSL & `1200 req/5 min`), and **Vercel** (`v2/teams`, `v9/projects`, `v10` domain attach, dynamic `v6/domains/{domain}/config` `recommendedIPv4`/`recommendedCNAME`, `v9/.../verify` TXT challenge).
-4. **Architecture, Design System & Project Governance Docs:**
-   - Generated design system guidance via `ui-ux-pro-max` (`--design-system`) and refined monochrome Swiss SaaS tokens + minimal `#2563EB` blue accent in `DESIGN.md`.
-   - Created `AGENTS.md`, `README.md`, `ARCHITECTURE.md`, `DESIGN.md`, `SECURITY.md`, `API_INTEGRATIONS.md`, `IMPLEMENTATION_PLAN.md`, `PROGRESS.md`, `CHANGELOG.md`, and `.gitignore`.
-
-### Files Created
-
-- `.gitignore`
-- `.agents/skills/security-guidance/SKILL.md` (+ 81 `data/asvs/*.md` files)
-- `.agents/skills/code-review-security/SKILL.md` (+ `plays/code-review-security.md`, `templates/finding.md`)
-- `AGENTS.md`
-- `README.md`
-- `ARCHITECTURE.md`
-- `DESIGN.md`
-- `SECURITY.md`
-- `API_INTEGRATIONS.md`
-- `IMPLEMENTATION_PLAN.md`
-- `PROGRESS.md`
-- `CHANGELOG.md`
+1. **Project Bootstrap & Security Headers:**
+   - Configured Next.js 16 App Router (`next.config.ts`), strict TypeScript (`tsconfig.json`), Tailwind CSS v4 + shadcn/ui (`components.json`, 24 UI primitives in `src/components/ui/`), Vitest (`vitest.config.mts`), and Playwright (`playwright.config.ts`).
+   - Added security headers (`Content-Security-Policy` with `object-src 'none'`, `base-uri 'none'`, `frame-ancestors 'none'`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `Permissions-Policy`, `Cross-Origin-Opener-Policy`, production HSTS).
+2. **PostgreSQL Schema & Dual Driver Engine:**
+   - Implemented normalized 16+ table schema (`src/db/schema/auth.ts`, `src/db/schema/domain.ts`) with foreign keys, composite unique constraints (`domains_ws_fqdn_uq`), and worker queue indexes (`jobs_state_next_run_idx`).
+   - Built `src/db/index.ts` and `src/db/bootstrap.ts` supporting external PostgreSQL (`DATABASE_URL`) and zero-config `@electric-sql/pglite` for local Windows development and isolated in-memory tests.
+3. **Authentication, RBAC & Envelope Vault:**
+   - Configured Better Auth (`src/lib/auth/auth.ts`) with Drizzle PostgreSQL adapter, `organization` + `twoFactor` plugins, DB-backed rate limiting, `HttpOnly`/`SameSite=Lax` cookies, and automatic personal workspace provisioning.
+   - Built server-side RBAC (`src/lib/auth/rbac.ts`, `src/lib/auth/session.ts`), audit logger (`src/lib/automation/audit.ts`), `AES-256-GCM` + `HKDF-SHA256` + AAD vault (`src/lib/crypto/vault.ts`), and domain/DNS/SSRF/redaction validators (`src/lib/security/`).
+4. **Responsive Monochrome UI & Overview Dashboard:**
+   - Built `DESIGN.md` semantic theme tokens (`src/app/globals.css`), `AppShell` (desktop expandable sidebar, tablet drawer, mobile bottom bar + 44px touch targets), `WorkspaceSwitcher`, `/login`, `/register`, and `/` Overview Dashboard with 7 metrics, quick actions, expiring domains, and recent activities.
 
 ### Verification & Test Results
 
-- Skill readability check: Verified `.agents/skills/security-guidance/SKILL.md` (33,240 bytes, 81 ASVS files) and `.agents/skills/code-review-security/SKILL.md` (2,256 bytes).
-- Application runtime tests: Not applicable in Phase 0 (no application code written yet per Phase 0 gate).
-
-### Unresolved Notes / Environment Constraints
-
-- No local PostgreSQL daemon or Docker installed on the Windows host; Phase 1 will verify `@electric-sql/pglite` alongside standard `postgres` (`DATABASE_URL`) so PostgreSQL migrations and tests run cleanly out of the box.
-- Strix OSS CLI requires Docker; Phase 8 will document Strix CI/Cloud integration while running automated OWASP ASVS security tests and Playwright suites locally.
+- `pnpm typecheck`: **PASS** (0 errors)
+- `pnpm lint`: **PASS** (0 errors, 0 warnings)
+- `pnpm test` (`vitest run`): **PASS** (3 files, 10 tests: `vault.test.ts`, `security-validators.test.ts`, `auth-rbac.test.ts`)
+- `pnpm test:e2e` (`playwright test`): **PASS** (`phase1-foundation.spec.ts` passed across `1440×900`, `1024×768`, `768×1024`, `375×812` with 0 console/page errors and 0 horizontal overflow)
 
 ### Next Implementation Task
 
-- **Phase 1 — Application Foundation:** Initialize Next.js App Router + TypeScript strict + Tailwind CSS v4 + shadcn/ui + Drizzle PostgreSQL schema + Better Auth + AES-256-GCM vault + responsive shell & Overview Dashboard (awaiting confirmation / proceeding to Phase 1 when directed).
+- **Phase 2 — Provider Connections:** Modular server-side provider HTTP client, GoDaddy/Namecheap/Name.com/Cloudflare/Vercel adapters + deterministic mock adapters, `/api/providers/*` endpoints, and `/providers` UI.
