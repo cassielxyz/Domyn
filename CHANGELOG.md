@@ -4,6 +4,15 @@ All notable changes to **Domyn** will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.4.0-phase3] — 2026-11-27
+
+### Added
+
+- Unified multi-provider domain discovery & canonical FQDN deduplication engine (`src/lib/sync/discovery.ts`).
+- `/api/domains`, `/api/domains/sync`, and `/api/domains/[id]` authenticated RBAC-checked API endpoints.
+- Responsive `/domains` Unified Domain Manager with URL-synced search/filter/sort, bulk selection, manual domain addition, desktop table, mobile stacked cards, and `DomainDetailSheet`.
+- Integration and Playwright E2E tests covering deduplication, DNS preservation tagging, and responsive inspection.
+
 ## [0.3.0-phase2] — 2026-11-27
 
 ### Added

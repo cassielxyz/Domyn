@@ -1,7 +1,32 @@
 # PROGRESS.md — Domyn Checkpoint Ledger
 
-**Current Phase:** Phase 3 — Domain Discovery & Unified Domain Manager (**In Progress**)  
-**Completed Phases:** Phase 0, Phase 1, Phase 2
+**Current Phase:** Phase 4 — Autonomous Cloudflare Protection (**In Progress**)  
+**Completed Phases:** Phase 0, Phase 1, Phase 2, Phase 3
+
+---
+
+## Checkpoint 3.1 — Phase 3: Domain Discovery & Unified Domain Manager
+
+**Completed At:** 2026-11-27  
+**Status:** Complete & Verified
+
+### Completed Tasks
+
+1. **Multi-Provider Discovery & Deduplication (`src/lib/sync/discovery.ts`):**
+   - Built unified workspace synchronization importing registrar domains, Cloudflare zones, DNS records, Vercel teams/projects, and domain project mappings.
+   - Deduplicated overlapping domains across providers into canonical normalized FQDNs (`acmecloud.io` across GoDaddy + Cloudflare + Vercel maps cleanly to a single row).
+   - Tagged critical email (`MX`, SPF/DKIM/DMARC `TXT`, `SRV`, `CAA`) and verification (`_vercel`, `_acme-challenge`) DNS records.
+2. **Domain Manager APIs & UI (`src/app/api/domains/**`, `src/app/(dashboard)/domains/page.tsx`):**
+   - Implemented `GET /api/domains`, `POST /api/domains` (manual external domain creation), `POST /api/domains/sync`, and `GET /api/domains/[id]`.
+   - Built `DomainsClient` with URL-synced search, registrar filter, status filter, sort, bulk row selection, desktop `Table`, and 375px stacked mobile domain cards.
+   - Built `DomainDetailSheet` with status checklist (`Cloudflare Zone`, `Vercel Routing`, `DNS & Email Safety`, `DNSSEC & Renewal`), nameserver comparison, DNS records view, and recent activity timeline.
+
+### Verification & Test Results
+
+- `pnpm typecheck`: **PASS**
+- `pnpm lint`: **PASS**
+- `pnpm test`: **PASS** (6 files, 20 tests including `domain-discovery.test.ts`)
+- `pnpm test:e2e`: **PASS** (3 E2E specs: `phase1-foundation`, `phase2-providers`, `phase3-domains` across `1440px`, `1024px`, `768px`, `375px` viewports with zero horizontal overflow and zero console errors)
 
 ---
 
@@ -9,26 +34,9 @@
 
 **Completed At:** 2026-11-27  
 **Status:** Complete & Verified
-
-### Completed Tasks
-
-1. **Hardened Provider HTTP Client & Metadata Catalog:**
-   - Implemented `src/lib/providers/http-client.ts` enforcing hardcoded official HTTPS origin allowlists, 15s timeouts, `redirect: "error"`, HTTP 429 `Retry-After` exponential backoff, and secret-redacted errors.
-   - Documented per-provider scopes and API limitations in `src/lib/providers/metadata.ts`.
-2. **Modular Server-Side Provider Adapters & Deterministic Mock Engine:**
-   - Built `godaddy/client.ts`, `namecheap/client.ts` (XXE-disabled `fast-xml-parser`, `ClientIp` allowlist handling), `namecom/client.ts` (`/core/v1` + DNSSEC API), `cloudflare/client.ts` (scoped token verification, zone CRUD, async scan trigger/review, proxy safety enforcement, SSL/TLS), and `vercel/client.ts` (teams, projects, `v10` domain attachment, `v9` verification, dynamic `v6` domain config).
-   - Built stateful mock provider store (`src/lib/providers/mock/store.ts`) and unified gateway (`src/lib/providers/registry.ts`).
-3. **Encrypted Connection Lifecycle & `/providers` UI:**
-   - Built `/api/providers`, `/api/providers/connect`, `/api/providers/[id]/verify`, `/api/providers/[id]/reconnect`, and `/api/providers/[id]` (`DELETE`) with RBAC and audit logging.
-   - Built `/providers` responsive UI with status indicators, masked previews, permission badges, limitation notes, reconnect modal, and AlertDialog disconnect confirmation.
-
-### Verification & Test Results
-
-- `pnpm typecheck`: **PASS**
-- `pnpm lint`: **PASS**
-- `pnpm test`: **PASS** (5 files, 17 tests including `provider-adapters.test.ts` and `provider-connections.test.ts`)
-- `pnpm test:e2e`: **PASS** (2 E2E specs: `phase1-foundation.spec.ts` + `phase2-providers.spec.ts`, verified desktop & 375px mobile with 0 horizontal overflow and 0 console errors)
+- Hardened outbound HTTP client, 5 provider adapters, stateful mock engine, `/api/providers/*`, `/providers` responsive UI.
+- Verified with `pnpm typecheck`, `pnpm lint`, `pnpm test` (5 files, 17 tests), `pnpm test:e2e` (2 specs).
 
 ### Next Implementation Task
 
-- **Phase 3 — Domain Discovery & Unified Domain Manager:** Multi-provider domain discovery, canonical FQDN deduplication, DNS record snapshots, `/api/domains/*`, and `/domains` table/mobile-card UI with Domain Detail Sheet.
+- **Phase 4 — Autonomous Cloudflare Protection:** Authoritative DNS/SSL verification module, state-driven workflow engine (`FOR UPDATE SKIP LOCKED`, idempotency, retry backoff, `operation_logs`), 15-step Cloudflare Protect workflow with email/DNSSEC safety gates and explicit nameserver approval.

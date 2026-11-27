@@ -1,17 +1,45 @@
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { getAuthenticatedContext } from "@/lib/auth/session";
+import { hasWorkspacePermission } from "@/lib/auth/rbac";
+import { listWorkspaceDomains } from "@/lib/sync/discovery";
+import {
+  DomainsClient,
+  type DomainFiltersState,
+} from "@/components/domains/domains-client";
 
-export default function DomainsPlaceholderPage() {
+export default async function DomainsPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const ctx = await getAuthenticatedContext();
+  if (!ctx) return null;
+
+  const sp = await searchParams;
+  const q = typeof sp.q === "string" ? sp.q : "";
+  const registrar = typeof sp.registrar === "string" ? sp.registrar : "all";
+  const status = typeof sp.status === "string" ? sp.status : "all";
+  const sortRaw = typeof sp.sort === "string" ? sp.sort : "fqdn";
+  const sort: DomainFiltersState["sort"] =
+    sortRaw === "expiresAt" || sortRaw === "status" || sortRaw === "updatedAt"
+      ? sortRaw
+      : "fqdn";
+  const selectedDomainId = typeof sp.domain === "string" ? sp.domain : null;
+
+  const initialDomains = await listWorkspaceDomains(ctx.workspace.id, {
+    q: q || undefined,
+    registrar: registrar !== "all" ? registrar : undefined,
+    status: status !== "all" ? status : undefined,
+    sort,
+  });
+
+  const canSync = hasWorkspacePermission(ctx.role, "domain:sync");
+
   return (
-    <Card className="border-border bg-card shadow-none">
-      <CardHeader>
-        <CardTitle>Unified Domain Manager</CardTitle>
-        <CardDescription>
-          Discover, deduplicate, inspect, and automate domains across connected providers.
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="text-sm text-muted-foreground">
-        Domain discovery and management will be enabled in Phase 3.
-      </CardContent>
-    </Card>
+    <DomainsClient
+      initialDomains={initialDomains}
+      initialFilters={{ q, registrar, status, sort }}
+      initialSelectedDomainId={selectedDomainId}
+      canSync={canSync}
+    />
   );
 }

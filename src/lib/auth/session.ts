@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import { headers } from "next/headers";
 import { and, eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
+import { ZodError } from "zod";
 import { getDb } from "@/db";
 import { member, organization, session as sessionTable, type WorkspaceRole } from "@/db/schema";
 import { getAuth } from "./auth";
@@ -218,6 +219,13 @@ export function handleApiError(error: unknown): NextResponse {
   if (error instanceof AuthzError) {
     return NextResponse.json({ error: error.message }, { status: error.status });
   }
+  if (error instanceof ZodError) {
+    const firstIssue = error.issues[0];
+    return NextResponse.json(
+      { error: firstIssue?.message ?? "Invalid request payload." },
+      { status: 400 },
+    );
+  }
   const message =
     error instanceof Error ? error.message : "Unexpected server error.";
   const isValidation =
@@ -226,7 +234,9 @@ export function handleApiError(error: unknown): NextResponse {
     message.includes("must be") ||
     message.includes("blocked") ||
     message.includes("Duplicate") ||
-    message.includes("already exists");
+    message.includes("already exists") ||
+    message.includes("not found") ||
+    message.includes("cannot");
 
   return NextResponse.json(
     { error: isValidation ? message : "Request could not be processed." },
