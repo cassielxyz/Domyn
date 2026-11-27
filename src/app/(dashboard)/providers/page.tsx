@@ -1,17 +1,20 @@
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { getAuthenticatedContext } from "@/lib/auth/session";
+import { hasWorkspacePermission } from "@/lib/auth/rbac";
+import { listWorkspaceConnections } from "@/lib/providers/connections";
+import { ProvidersClient } from "@/components/providers/providers-client";
 
-export default function ProvidersPlaceholderPage() {
+export default async function ProvidersPage() {
+  const ctx = await getAuthenticatedContext();
+  if (!ctx) return null;
+
+  const connections = await listWorkspaceConnections(ctx.workspace.id);
+  const canManage = hasWorkspacePermission(ctx.role, "provider:manage");
+
   return (
-    <Card className="border-border bg-card shadow-none">
-      <CardHeader>
-        <CardTitle>Provider Connections</CardTitle>
-        <CardDescription>
-          Connect GoDaddy, Namecheap, Name.com, Cloudflare, and Vercel securely.
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="text-sm text-muted-foreground">
-        Provider adapters and credential management will be enabled in Phase 2.
-      </CardContent>
-    </Card>
+    <ProvidersClient
+      initialConnections={connections}
+      canManage={canManage}
+      egressIpv4Hint={process.env.DOMYN_EGRESS_IPV4 ?? null}
+    />
   );
 }

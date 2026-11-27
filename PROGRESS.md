@@ -1,36 +1,34 @@
 # PROGRESS.md — Domyn Checkpoint Ledger
 
-**Current Phase:** Phase 2 — Provider Connections (**In Progress**)  
-**Completed Phases:** Phase 0, Phase 1
+**Current Phase:** Phase 3 — Domain Discovery & Unified Domain Manager (**In Progress**)  
+**Completed Phases:** Phase 0, Phase 1, Phase 2
 
 ---
 
-## Checkpoint 1.1 — Phase 1: Application Foundation
+## Checkpoint 2.1 — Phase 2: Provider Connections
 
 **Completed At:** 2026-11-27  
 **Status:** Complete & Verified
 
 ### Completed Tasks
 
-1. **Project Bootstrap & Security Headers:**
-   - Configured Next.js 16 App Router (`next.config.ts`), strict TypeScript (`tsconfig.json`), Tailwind CSS v4 + shadcn/ui (`components.json`, 24 UI primitives in `src/components/ui/`), Vitest (`vitest.config.mts`), and Playwright (`playwright.config.ts`).
-   - Added security headers (`Content-Security-Policy` with `object-src 'none'`, `base-uri 'none'`, `frame-ancestors 'none'`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `Permissions-Policy`, `Cross-Origin-Opener-Policy`, production HSTS).
-2. **PostgreSQL Schema & Dual Driver Engine:**
-   - Implemented normalized 16+ table schema (`src/db/schema/auth.ts`, `src/db/schema/domain.ts`) with foreign keys, composite unique constraints (`domains_ws_fqdn_uq`), and worker queue indexes (`jobs_state_next_run_idx`).
-   - Built `src/db/index.ts` and `src/db/bootstrap.ts` supporting external PostgreSQL (`DATABASE_URL`) and zero-config `@electric-sql/pglite` for local Windows development and isolated in-memory tests.
-3. **Authentication, RBAC & Envelope Vault:**
-   - Configured Better Auth (`src/lib/auth/auth.ts`) with Drizzle PostgreSQL adapter, `organization` + `twoFactor` plugins, DB-backed rate limiting, `HttpOnly`/`SameSite=Lax` cookies, and automatic personal workspace provisioning.
-   - Built server-side RBAC (`src/lib/auth/rbac.ts`, `src/lib/auth/session.ts`), audit logger (`src/lib/automation/audit.ts`), `AES-256-GCM` + `HKDF-SHA256` + AAD vault (`src/lib/crypto/vault.ts`), and domain/DNS/SSRF/redaction validators (`src/lib/security/`).
-4. **Responsive Monochrome UI & Overview Dashboard:**
-   - Built `DESIGN.md` semantic theme tokens (`src/app/globals.css`), `AppShell` (desktop expandable sidebar, tablet drawer, mobile bottom bar + 44px touch targets), `WorkspaceSwitcher`, `/login`, `/register`, and `/` Overview Dashboard with 7 metrics, quick actions, expiring domains, and recent activities.
+1. **Hardened Provider HTTP Client & Metadata Catalog:**
+   - Implemented `src/lib/providers/http-client.ts` enforcing hardcoded official HTTPS origin allowlists, 15s timeouts, `redirect: "error"`, HTTP 429 `Retry-After` exponential backoff, and secret-redacted errors.
+   - Documented per-provider scopes and API limitations in `src/lib/providers/metadata.ts`.
+2. **Modular Server-Side Provider Adapters & Deterministic Mock Engine:**
+   - Built `godaddy/client.ts`, `namecheap/client.ts` (XXE-disabled `fast-xml-parser`, `ClientIp` allowlist handling), `namecom/client.ts` (`/core/v1` + DNSSEC API), `cloudflare/client.ts` (scoped token verification, zone CRUD, async scan trigger/review, proxy safety enforcement, SSL/TLS), and `vercel/client.ts` (teams, projects, `v10` domain attachment, `v9` verification, dynamic `v6` domain config).
+   - Built stateful mock provider store (`src/lib/providers/mock/store.ts`) and unified gateway (`src/lib/providers/registry.ts`).
+3. **Encrypted Connection Lifecycle & `/providers` UI:**
+   - Built `/api/providers`, `/api/providers/connect`, `/api/providers/[id]/verify`, `/api/providers/[id]/reconnect`, and `/api/providers/[id]` (`DELETE`) with RBAC and audit logging.
+   - Built `/providers` responsive UI with status indicators, masked previews, permission badges, limitation notes, reconnect modal, and AlertDialog disconnect confirmation.
 
 ### Verification & Test Results
 
-- `pnpm typecheck`: **PASS** (0 errors)
-- `pnpm lint`: **PASS** (0 errors, 0 warnings)
-- `pnpm test` (`vitest run`): **PASS** (3 files, 10 tests: `vault.test.ts`, `security-validators.test.ts`, `auth-rbac.test.ts`)
-- `pnpm test:e2e` (`playwright test`): **PASS** (`phase1-foundation.spec.ts` passed across `1440×900`, `1024×768`, `768×1024`, `375×812` with 0 console/page errors and 0 horizontal overflow)
+- `pnpm typecheck`: **PASS**
+- `pnpm lint`: **PASS**
+- `pnpm test`: **PASS** (5 files, 17 tests including `provider-adapters.test.ts` and `provider-connections.test.ts`)
+- `pnpm test:e2e`: **PASS** (2 E2E specs: `phase1-foundation.spec.ts` + `phase2-providers.spec.ts`, verified desktop & 375px mobile with 0 horizontal overflow and 0 console errors)
 
 ### Next Implementation Task
 
-- **Phase 2 — Provider Connections:** Modular server-side provider HTTP client, GoDaddy/Namecheap/Name.com/Cloudflare/Vercel adapters + deterministic mock adapters, `/api/providers/*` endpoints, and `/providers` UI.
+- **Phase 3 — Domain Discovery & Unified Domain Manager:** Multi-provider domain discovery, canonical FQDN deduplication, DNS record snapshots, `/api/domains/*`, and `/domains` table/mobile-card UI with Domain Detail Sheet.
