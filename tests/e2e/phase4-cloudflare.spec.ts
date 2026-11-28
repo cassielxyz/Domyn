@@ -9,17 +9,8 @@ test.describe("Phase 4 — Autonomous Cloudflare Protection", () => {
       if (msg.type() === "error") consoleErrors.push(msg.text());
     });
 
-    // Register & connect GoDaddy + Cloudflare
-    const email = `cfprotect-${Date.now()}@domyn.test`;
-    await page.goto("/register");
-    await page.getByLabel("Full name").fill("Marcus Chen");
-    await page.getByLabel("Work email").fill(email);
-    await page.getByLabel("Password").fill("DomynSecurePassphrase2026!");
-    await page.getByRole("button", { name: "Create Account" }).click();
-    await expect(page).toHaveURL("/", { timeout: 30000 });
-
-    await page.getByRole("link", { name: "Providers" }).first().click();
-    await expect(page).toHaveURL("/providers");
+    // Open /providers directly & connect GoDaddy + Cloudflare
+    await page.goto("/providers");
 
     await page.getByRole("button", { name: "Connect GoDaddy" }).click();
     await page.getByLabel("Personal Access Token").fill("gd_pat_cf_e2e_1111");

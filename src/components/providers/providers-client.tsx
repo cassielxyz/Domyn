@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   AlertTriangleIcon,
@@ -140,7 +141,11 @@ export function ProvidersClient({
         </div>
         {!canManage ? (
           <Badge variant="outline">Read-only role (Admin/Owner required to connect)</Badge>
-        ) : null}
+        ) : (
+          <Button asChild variant="outline" size="sm">
+            <Link href="/?setup=1">Step-by-Step Setup</Link>
+          </Button>
+        )}
       </div>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">

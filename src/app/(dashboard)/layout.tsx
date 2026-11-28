@@ -1,4 +1,3 @@
-import { redirect } from "next/navigation";
 import { getAuthenticatedContext } from "@/lib/auth/session";
 import { AppShell } from "@/components/layout/app-shell";
 
@@ -11,8 +10,19 @@ export default async function DashboardLayout({
 }) {
   const context = await getAuthenticatedContext();
   if (!context) {
-    redirect("/login");
+    return (
+      <div className="flex min-h-dvh items-center justify-center p-6 text-sm text-muted-foreground">
+        Initializing workspace session… Refresh the page to continue.
+      </div>
+    );
   }
 
-  return <AppShell context={context}>{children}</AppShell>;
+  const providerMode =
+    process.env.DOMYN_PROVIDER_MODE === "live" ? "live" : "mock";
+
+  return (
+    <AppShell context={context} providerMode={providerMode}>
+      {children}
+    </AppShell>
+  );
 }

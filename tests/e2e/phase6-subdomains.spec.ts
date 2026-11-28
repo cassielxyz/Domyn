@@ -9,17 +9,8 @@ test.describe("Phase 6 — Subdomain Manager", () => {
       if (msg.type() === "error") consoleErrors.push(msg.text());
     });
 
-    const email = `subdomains-${Date.now()}@domyn.test`;
-    await page.goto("/register");
-    await page.getByLabel("Full name").fill("Samira Patel");
-    await page.getByLabel("Work email").fill(email);
-    await page.getByLabel("Password").fill("DomynSecurePassphrase2026!");
-    await page.getByRole("button", { name: "Create Account" }).click();
-    await expect(page).toHaveURL("/", { timeout: 30000 });
-
-    // Connect GoDaddy + Cloudflare + Vercel
-    await page.getByRole("link", { name: "Providers" }).first().click();
-    await expect(page).toHaveURL("/providers");
+    // Open /providers directly & connect GoDaddy + Cloudflare + Vercel
+    await page.goto("/providers");
 
     await page.getByRole("button", { name: "Connect GoDaddy" }).click();
     await page.getByLabel("Personal Access Token").fill("gd_pat_sub_1111");

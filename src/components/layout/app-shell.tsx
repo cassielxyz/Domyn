@@ -2,23 +2,20 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import {
   ActivityIcon,
   FileClockIcon,
   GlobeIcon,
   LayoutDashboardIcon,
   LayersIcon,
-  LogOutIcon,
   MenuIcon,
   PanelLeftCloseIcon,
   PanelLeftOpenIcon,
   PlugIcon,
   SettingsIcon,
 } from "lucide-react";
-import { toast } from "sonner";
 import type { AuthenticatedContext } from "@/lib/auth/session";
-import { authClient } from "@/lib/auth/auth-client";
 import { cn } from "@/lib/utils";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
@@ -70,13 +67,14 @@ function getInitials(name: string): string {
 
 export function AppShell({
   context,
+  providerMode = "mock",
   children,
 }: {
   context: AuthenticatedContext;
+  providerMode?: "live" | "mock";
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
-  const router = useRouter();
   const [collapsed, setCollapsed] = React.useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = React.useState(false);
 
@@ -84,13 +82,6 @@ export function AppShell({
     if (href === "/") return pathname === "/";
     return pathname === href || pathname.startsWith(`${href}/`);
   };
-
-  async function handleSignOut() {
-    await authClient.signOut();
-    toast.success("Signed out.");
-    router.push("/login");
-    router.refresh();
-  }
 
   return (
     <div className="flex min-h-dvh w-full bg-background text-foreground">
@@ -187,17 +178,6 @@ export function AppShell({
                 </span>
               </div>
             ) : null}
-            {!collapsed ? (
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-sm"
-                aria-label="Sign out"
-                onClick={handleSignOut}
-              >
-                <LogOutIcon aria-hidden="true" className="size-4" />
-              </Button>
-            ) : null}
           </div>
         </div>
       </aside>
@@ -283,9 +263,7 @@ export function AppShell({
               variant="outline"
               className="hidden text-xs font-normal text-muted-foreground sm:inline-flex"
             >
-              {process.env.NEXT_PUBLIC_PROVIDER_MODE === "live"
-                ? "Live APIs"
-                : "Verified Sandbox"}
+              {providerMode === "live" ? "Live APIs" : "Verified Sandbox"}
             </Badge>
 
             <DropdownMenu>
@@ -318,17 +296,13 @@ export function AppShell({
                 <DropdownMenuSeparator />
                 <DropdownMenuGroup>
                   <DropdownMenuItem asChild>
-                    <Link href="/settings">Workspace & Security</Link>
+                    <Link href="/providers">Provider Connections</Link>
+                  </DropdownMenuItem>
+                  <DropdownMenuItem asChild>
+                    <Link href="/settings">Workspace &amp; Security</Link>
                   </DropdownMenuItem>
                   <DropdownMenuItem asChild>
                     <Link href="/audit">Audit Log</Link>
-                  </DropdownMenuItem>
-                </DropdownMenuGroup>
-                <DropdownMenuSeparator />
-                <DropdownMenuGroup>
-                  <DropdownMenuItem onSelect={handleSignOut}>
-                    <LogOutIcon aria-hidden="true" className="size-4" />
-                    <span>Sign Out</span>
                   </DropdownMenuItem>
                 </DropdownMenuGroup>
               </DropdownMenuContent>

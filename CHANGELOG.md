@@ -4,6 +4,14 @@ All notable changes to **Domyn** will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.1.0] — 2026-11-29
+
+### Changed
+
+- Removed the Domyn email/password login & registration wall (`/login` and `/register` now redirect directly to `/`).
+- Added automatic HMAC-SHA256 signed `HttpOnly` workspace session provisioning (`src/proxy.ts`, `src/lib/auth/workspace-cookie.ts`) preserving strict API authorization (`401` on unauthenticated `/api/*`, RBAC, CSRF Origin checks, and multi-tenant isolation).
+- Built the sequential 5-step `ProviderOnboardingWizard` (GoDaddy -> Namecheap -> Name.com -> Cloudflare -> Vercel) as the initial first-run entry experience on `/` with instant post-setup domain discovery.
+
 ## [1.0.0-phase8] — 2026-11-27
 
 ### Added & Hardened

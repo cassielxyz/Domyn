@@ -6,6 +6,10 @@ import { getDb } from "@/db";
 import { member, organization, session as sessionTable } from "@/db/schema";
 import { handleApiError, requireWorkspaceRole } from "@/lib/auth/session";
 import { recordAuditEvent } from "@/lib/automation/audit";
+import {
+  signWorkspaceToken,
+  WORKSPACE_COOKIE_NAME,
+} from "@/lib/auth/workspace-cookie";
 
 const createWorkspaceSchema = z.object({
   name: z.string().trim().min(2).max(60),
@@ -57,6 +61,12 @@ export async function POST(request: NextRequest) {
       .set({ activeOrganizationId: orgId })
       .where(and(eq(sessionTable.id, ctx.sessionId), eq(sessionTable.userId, ctx.user.id)));
 
+    const signed = await signWorkspaceToken({
+      u: ctx.user.id,
+      w: orgId,
+      t: Math.floor(Date.now() / 1000),
+    });
+
     await recordAuditEvent({
       workspaceId: orgId,
       actorUserId: ctx.user.id,
@@ -69,10 +79,18 @@ export async function POST(request: NextRequest) {
       metadata: { name: body.name },
     });
 
-    return NextResponse.json(
+    const response = NextResponse.json(
       { workspace: { id: orgId, name: body.name, slug, role: "owner" } },
       { status: 201 },
     );
+    response.cookies.set(WORKSPACE_COOKIE_NAME, signed, {
+      httpOnly: true,
+      sameSite: "lax",
+      path: "/",
+      secure: request.nextUrl.protocol === "https:",
+      maxAge: 60 * 60 * 24 * 30,
+    });
+    return response;
   } catch (error) {
     return handleApiError(error);
   }
@@ -94,7 +112,21 @@ export async function PATCH(request: NextRequest) {
       .set({ activeOrganizationId: target.id })
       .where(and(eq(sessionTable.id, ctx.sessionId), eq(sessionTable.userId, ctx.user.id)));
 
-    return NextResponse.json({ activeWorkspace: target });
+    const signed = await signWorkspaceToken({
+      u: ctx.user.id,
+      w: target.id,
+      t: Math.floor(Date.now() / 1000),
+    });
+
+    const response = NextResponse.json({ activeWorkspace: target });
+    response.cookies.set(WORKSPACE_COOKIE_NAME, signed, {
+      httpOnly: true,
+      sameSite: "lax",
+      path: "/",
+      secure: request.nextUrl.protocol === "https:",
+      maxAge: 60 * 60 * 24 * 30,
+    });
+    return response;
   } catch (error) {
     return handleApiError(error);
   }

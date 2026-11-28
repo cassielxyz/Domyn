@@ -9,18 +9,8 @@ test.describe("Phase 3 — Unified Domain Discovery & Manager", () => {
       if (msg.type() === "error") consoleErrors.push(msg.text());
     });
 
-    // Register a fresh workspace owner
-    const email = `domains-${Date.now()}@domyn.test`;
-    await page.goto("/register");
-    await page.getByLabel("Full name").fill("Elena Rostova");
-    await page.getByLabel("Work email").fill(email);
-    await page.getByLabel("Password").fill("DomynSecurePassphrase2026!");
-    await page.getByRole("button", { name: "Create Account" }).click();
-    await expect(page).toHaveURL("/", { timeout: 30000 });
-
-    // Connect GoDaddy, Cloudflare, and Vercel
-    await page.getByRole("link", { name: "Providers" }).first().click();
-    await expect(page).toHaveURL("/providers");
+    // Navigate directly to /providers
+    await page.goto("/providers");
 
     await page.getByRole("button", { name: "Connect GoDaddy" }).click();
     await page.getByLabel("Personal Access Token").fill("gd_pat_mock_token_1001");

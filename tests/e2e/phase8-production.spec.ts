@@ -31,19 +31,7 @@ test.describe("Phase 8 — Production Security Headers, Accessibility & Responsi
       pageErrors.push(err.message);
     });
 
-    // 1. Live security HTTP headers check on /login
-    const loginRes = await request.get("/login");
-    expect(loginRes.status()).toBe(200);
-    const headers = loginRes.headers();
-    expect(headers["x-frame-options"]).toBe("DENY");
-    expect(headers["x-content-type-options"]).toBe("nosniff");
-    expect(headers["referrer-policy"]).toBe("strict-origin-when-cross-origin");
-    expect(headers["cross-origin-opener-policy"]).toBe("same-origin");
-    expect(headers["content-security-policy"]).toContain("object-src 'none'");
-    expect(headers["content-security-policy"]).toContain("frame-ancestors 'none'");
-    expect(headers["x-powered-by"]).toBeUndefined();
-
-    // 2. Unauthenticated API protection across sensitive routes
+    // 1. Unauthenticated API protection across sensitive routes (no workspace cookie)
     for (const apiPath of [
       "/api/domains",
       "/api/providers",
@@ -57,21 +45,26 @@ test.describe("Phase 8 — Production Security Headers, Accessibility & Responsi
       expect(apiRes.status(), `Expected 401 for unauthenticated ${apiPath}`).toBe(401);
     }
 
+    // 2. Live security HTTP headers check on /
+    const rootRes = await request.get("/");
+    expect(rootRes.status()).toBe(200);
+    const headers = rootRes.headers();
+    expect(headers["x-frame-options"]).toBe("DENY");
+    expect(headers["x-content-type-options"]).toBe("nosniff");
+    expect(headers["referrer-policy"]).toBe("strict-origin-when-cross-origin");
+    expect(headers["cross-origin-opener-policy"]).toBe("same-origin");
+    expect(headers["content-security-policy"]).toContain("object-src 'none'");
+    expect(headers["content-security-policy"]).toContain("frame-ancestors 'none'");
+    expect(headers["x-powered-by"]).toBeUndefined();
+
     // 3. Keyboard accessibility skip-link & prefers-reduced-motion check
     await page.emulateMedia({ reducedMotion: "reduce" });
-    await page.goto("/login");
+    await page.goto("/");
     await page.keyboard.press("Tab");
     const skipLink = page.getByRole("link", { name: "Skip to main content" });
     await expect(skipLink).toBeFocused();
 
-    // 4. Register user and sweep every dashboard route across all 4 viewports
-    const email = `prod-${Date.now()}@domyn.test`;
-    await page.goto("/register");
-    await page.getByLabel("Full name").fill("Morgan Avery");
-    await page.getByLabel("Work email").fill(email);
-    await page.getByLabel("Password").fill("DomynSecurePassphrase2026!");
-    await page.getByRole("button", { name: "Create Account" }).click();
-    await expect(page).toHaveURL("/", { timeout: 30000 });
+    // 4. Sweep every dashboard route across all 4 viewports (no login wall)
 
     for (const vp of VIEWPORTS) {
       await page.setViewportSize({ width: vp.width, height: vp.height });

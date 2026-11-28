@@ -10,7 +10,10 @@ import {
   TriangleIcon,
 } from "lucide-react";
 import { getAuthenticatedContext } from "@/lib/auth/session";
+import { hasWorkspacePermission } from "@/lib/auth/rbac";
 import { getWorkspaceOverview } from "@/lib/dashboard/overview";
+import { listWorkspaceConnections } from "@/lib/providers/connections";
+import { ProviderOnboardingWizard } from "@/components/onboarding/provider-onboarding-wizard";
 import { StatusBadge, statusToneFromValue } from "@/components/shared/status-badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -48,12 +51,33 @@ function formatDateTime(iso: string): string {
   }).format(new Date(iso));
 }
 
-export default async function OverviewPage() {
+export default async function OverviewPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   const ctx = await getAuthenticatedContext();
   if (!ctx) return null;
 
+  const sp = await searchParams;
   const overview = await getWorkspaceOverview(ctx.workspace.id);
   const { stats } = overview;
+
+  const showOnboarding =
+    sp.setup === "1" ||
+    (stats.connectedProviders === 0 && sp.skipOnboarding !== "1");
+
+  if (showOnboarding) {
+    const connections = await listWorkspaceConnections(ctx.workspace.id);
+    const canManage = hasWorkspacePermission(ctx.role, "provider:manage");
+    return (
+      <ProviderOnboardingWizard
+        initialConnections={connections}
+        egressIpv4Hint={process.env.DOMYN_EGRESS_IPV4 ?? null}
+        canManage={canManage}
+      />
+    );
+  }
 
   const metricCards = [
     { label: "Total Domains", value: stats.totalDomains, icon: GlobeIcon, href: "/domains" },

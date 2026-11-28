@@ -4,13 +4,24 @@ import { and, eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { ZodError } from "zod";
 import { getDb } from "@/db";
-import { member, organization, session as sessionTable, type WorkspaceRole } from "@/db/schema";
+import {
+  member,
+  organization,
+  session as sessionTable,
+  user as userTable,
+  type WorkspaceRole,
+} from "@/db/schema";
 import { getAuth } from "./auth";
 import {
   hasWorkspacePermission,
   normalizeWorkspaceRole,
   type DomynPermission,
 } from "./rbac";
+import {
+  verifyWorkspaceToken,
+  WORKSPACE_COOKIE_NAME,
+  WORKSPACE_INTERNAL_HEADER,
+} from "./workspace-cookie";
 import { recordAuditEvent } from "@/lib/automation/audit";
 
 export class AuthzError extends Error {
@@ -52,10 +63,24 @@ function extractClientIp(hdrs: Headers): string | null {
   return hdrs.get("x-real-ip");
 }
 
+function extractCookieValue(cookieHeader: string | null, name: string): string | null {
+  if (!cookieHeader) return null;
+  for (const part of cookieHeader.split(";")) {
+    const idx = part.indexOf("=");
+    if (idx === -1) continue;
+    const k = part.slice(0, idx).trim();
+    if (k === name) {
+      return decodeURIComponent(part.slice(idx + 1).trim());
+    }
+  }
+  return null;
+}
+
 async function ensureUserWorkspace(
   userId: string,
   userName: string,
   activeOrganizationId: string | null | undefined,
+  preferredWorkspaceId?: string,
 ): Promise<{
   active: WorkspaceMembershipSummary;
   all: WorkspaceMembershipSummary[];
@@ -74,25 +99,40 @@ async function ensureUserWorkspace(
     .where(eq(member.userId, userId));
 
   if (rows.length === 0) {
-    const orgId = crypto.randomUUID();
+    const orgId = preferredWorkspaceId || crypto.randomUUID();
     const memberId = crypto.randomUUID();
-    const firstWord = userName.trim().split(/\s+/)[0] || "Personal";
-    const safeSlug = `ws-${crypto.randomBytes(5).toString("hex")}`;
+    const firstWord = userName.trim().split(/\s+/)[0] || "Primary";
+    const safeSlug = `ws-${orgId.replace(/[^a-z0-9]/gi, "").slice(0, 12).toLowerCase()}`;
     const orgName = `${firstWord}'s Workspace`;
 
-    await db.insert(organization).values({
-      id: orgId,
-      name: orgName,
-      slug: safeSlug,
-    });
-    await db.insert(member).values({
-      id: memberId,
-      organizationId: orgId,
-      userId,
-      role: "owner",
-    });
+    await db
+      .insert(organization)
+      .values({
+        id: orgId,
+        name: orgName,
+        slug: safeSlug,
+      })
+      .onConflictDoNothing();
+    await db
+      .insert(member)
+      .values({
+        id: memberId,
+        organizationId: orgId,
+        userId,
+        role: "owner",
+      })
+      .onConflictDoNothing();
 
-    rows = [{ id: orgId, name: orgName, slug: safeSlug, role: "owner" }];
+    rows = await db
+      .select({
+        id: organization.id,
+        name: organization.name,
+        slug: organization.slug,
+        role: member.role,
+      })
+      .from(member)
+      .innerJoin(organization, eq(member.organizationId, organization.id))
+      .where(eq(member.userId, userId));
   }
 
   const all: WorkspaceMembershipSummary[] = rows.map((r) => ({
@@ -115,8 +155,8 @@ async function ensureUserWorkspace(
 }
 
 /**
- * ASVS 8.2.1 / 8.4.1: Verifies authenticated session, active workspace membership,
- * and RBAC permission strictly server-side before any data read or mutation.
+ * ASVS 8.2.1 / 8.4.1: Verifies authenticated session (Better Auth or signed workspace token),
+ * active workspace membership, and RBAC permission strictly server-side before any read or mutation.
  */
 export async function getAuthenticatedContext(
   requestHeaders?: Headers,
@@ -125,37 +165,79 @@ export async function getAuthenticatedContext(
   const auth = await getAuth();
   const result = await auth.api.getSession({ headers: hdrs });
 
-  if (!result || !result.user || !result.session) {
+  if (result && result.user && result.session) {
+    const activeOrgId = (result.session as { activeOrganizationId?: string | null })
+      .activeOrganizationId;
+
+    const { active, all } = await ensureUserWorkspace(
+      result.user.id,
+      result.user.name,
+      activeOrgId,
+    );
+
+    if (activeOrgId !== active.id) {
+      const db = await getDb();
+      await db
+        .update(sessionTable)
+        .set({ activeOrganizationId: active.id })
+        .where(and(eq(sessionTable.id, result.session.id), eq(sessionTable.userId, result.user.id)));
+    }
+
+    return {
+      user: {
+        id: result.user.id,
+        name: result.user.name,
+        email: result.user.email,
+        twoFactorEnabled: Boolean(
+          (result.user as { twoFactorEnabled?: boolean | null }).twoFactorEnabled,
+        ),
+      },
+      sessionId: result.session.id,
+      workspace: active,
+      workspaces: all,
+      role: active.role,
+      ipAddress: extractClientIp(hdrs),
+      userAgent: hdrs.get("user-agent"),
+    };
+  }
+
+  // Direct passwordless browser session via HMAC-signed workspace token
+  const rawToken =
+    hdrs.get(WORKSPACE_INTERNAL_HEADER) ??
+    extractCookieValue(hdrs.get("cookie"), WORKSPACE_COOKIE_NAME);
+  const verified = await verifyWorkspaceToken(rawToken);
+  if (!verified) {
     return null;
   }
 
-  const activeOrgId = (result.session as { activeOrganizationId?: string | null })
-    .activeOrganizationId;
+  const db = await getDb();
+  const userName = "Workspace Operator";
+  const userEmail = `${verified.u}@workspace.domyn.local`;
+  await db
+    .insert(userTable)
+    .values({
+      id: verified.u,
+      name: userName,
+      email: userEmail,
+      emailVerified: true,
+    })
+    .onConflictDoNothing();
 
   const { active, all } = await ensureUserWorkspace(
-    result.user.id,
-    result.user.name,
-    activeOrgId,
+    verified.u,
+    userName,
+    verified.w,
+    verified.w,
   );
-
-  if (activeOrgId !== active.id) {
-    const db = await getDb();
-    await db
-      .update(sessionTable)
-      .set({ activeOrganizationId: active.id })
-      .where(and(eq(sessionTable.id, result.session.id), eq(sessionTable.userId, result.user.id)));
-  }
 
   return {
     user: {
-      id: result.user.id,
-      name: result.user.name,
-      email: result.user.email,
-      twoFactorEnabled: Boolean(
-        (result.user as { twoFactorEnabled?: boolean | null }).twoFactorEnabled,
-      ),
+      id: verified.u,
+      name: userName,
+      email: userEmail,
+      twoFactorEnabled: false,
     },
-    sessionId: result.session.id,
+    sessionId: verified.u,
     workspace: active,
     workspaces: all,
     role: active.role,

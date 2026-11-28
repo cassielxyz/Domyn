@@ -9,18 +9,8 @@ test.describe("Phase 2 — Provider Connections UI", () => {
       if (msg.type() === "error") consoleErrors.push(msg.text());
     });
 
-    // Register fresh user
-    const email = `providers-${Date.now()}@domyn.test`;
-    await page.goto("/register");
-    await page.getByLabel("Full name").fill("Jordan Vance");
-    await page.getByLabel("Work email").fill(email);
-    await page.getByLabel("Password").fill("DomynSecurePassphrase2026!");
-    await page.getByRole("button", { name: "Create Account" }).click();
-    await expect(page).toHaveURL("/", { timeout: 30000 });
-
-    // Navigate to /providers
-    await page.getByRole("link", { name: "Providers" }).first().click();
-    await expect(page).toHaveURL("/providers");
+    // Navigate directly to /providers (passwordless workspace session)
+    await page.goto("/providers");
     await expect(
       page.getByRole("heading", { name: "Provider Connections" }),
     ).toBeVisible();

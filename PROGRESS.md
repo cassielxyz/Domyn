@@ -5,6 +5,17 @@
 
 ---
 
+## Checkpoint 9 — Direct Workspace Entry & Sequential Provider Onboarding
+
+**Completed At:** 2026-11-29  
+**Status:** Complete & Verified
+
+- Replaced `/login` and `/register` authentication walls with automatic signed `HttpOnly` workspace session provisioning (`src/proxy.ts`, `src/lib/auth/workspace-cookie.ts`).
+- Built `ProviderOnboardingWizard` (`src/components/onboarding/provider-onboarding-wizard.tsx`) guiding initial setup sequentially across GoDaddy, Namecheap, Name.com, Cloudflare, and Vercel before syncing domains.
+- Verified with `pnpm typecheck`, `pnpm lint`, `pnpm test` (11 files, 30 tests), and `pnpm test:e2e` (8 specs against production `next build && next start`).
+
+---
+
 ## Checkpoint 8.1 — Phase 8: Security Audit & Production Readiness
 
 **Completed At:** 2026-11-27  
