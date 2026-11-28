@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { connectAllProvidersViaWizard } from "./helpers/onboard";
 
 test.describe("Phase 3 — Unified Domain Discovery & Manager", () => {
   test("discovers and deduplicates domains, filters cleanly, inspects DNS detail, and renders cleanly on mobile & desktop", async ({
@@ -9,44 +10,13 @@ test.describe("Phase 3 — Unified Domain Discovery & Manager", () => {
       if (msg.type() === "error") consoleErrors.push(msg.text());
     });
 
-    // Navigate directly to /providers
-    await page.goto("/providers");
+    // Complete mandatory 5-step onboarding & initial sync
+    await connectAllProvidersViaWizard(page);
 
-    await page.getByRole("button", { name: "Connect GoDaddy" }).click();
-    await page.getByLabel("Personal Access Token").fill("gd_pat_mock_token_1001");
-    await page
-      .getByRole("dialog")
-      .getByRole("button", { name: "Connect GoDaddy" })
-      .click();
-    await expect(page.getByText("gd_••••1001")).toBeVisible({ timeout: 15000 });
-
-    await page.getByRole("button", { name: "Connect Cloudflare" }).click();
-    await page.getByLabel("Scoped API Token").fill("cf_pat_mock_token_2002");
-    await page
-      .getByRole("dialog")
-      .getByRole("button", { name: "Connect Cloudflare" })
-      .click();
-    await expect(page.getByText("cf_••••2002")).toBeVisible({ timeout: 15000 });
-
-    await page.getByRole("button", { name: "Connect Vercel" }).click();
-    await page
-      .getByRole("dialog")
-      .getByLabel("Access Token")
-      .fill("vc_pat_mock_token_3003");
-    await page
-      .getByRole("dialog")
-      .getByRole("button", { name: "Connect Vercel" })
-      .click();
-    await expect(page.getByText("vc_••••3003")).toBeVisible({ timeout: 15000 });
-
-    // Navigate to Unified Domain Manager and Sync
-    await page.getByRole("link", { name: "Domains" }).first().click();
     await expect(page).toHaveURL("/domains");
     await expect(
       page.getByRole("heading", { name: "Unified Domain Manager" }),
     ).toBeVisible();
-
-    await page.getByRole("button", { name: "Sync Providers" }).first().click();
     await expect(page.getByText("acmecloud.io").first()).toBeVisible({
       timeout: 20000,
     });

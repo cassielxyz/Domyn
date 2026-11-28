@@ -3,6 +3,8 @@ import { getDb } from "@/db";
 import { member, user } from "@/db/schema";
 import { hasWorkspacePermission } from "@/lib/auth/rbac";
 import { getAuthenticatedContext } from "@/lib/auth/session";
+import { getWorkspaceOverview } from "@/lib/dashboard/overview";
+import { listWorkspaceConnections } from "@/lib/providers/connections";
 import { SettingsClient } from "@/components/settings/settings-client";
 
 export default async function SettingsPage() {
@@ -10,19 +12,23 @@ export default async function SettingsPage() {
   if (!ctx) return null;
 
   const db = await getDb();
-  const rows = await db
-    .select({
-      id: member.id,
-      userId: member.userId,
-      role: member.role,
-      createdAt: member.createdAt,
-      name: user.name,
-      email: user.email,
-    })
-    .from(member)
-    .innerJoin(user, eq(member.userId, user.id))
-    .where(eq(member.organizationId, ctx.workspace.id))
-    .orderBy(asc(member.createdAt));
+  const [rows, overview, connections] = await Promise.all([
+    db
+      .select({
+        id: member.id,
+        userId: member.userId,
+        role: member.role,
+        createdAt: member.createdAt,
+        name: user.name,
+        email: user.email,
+      })
+      .from(member)
+      .innerJoin(user, eq(member.userId, user.id))
+      .where(eq(member.organizationId, ctx.workspace.id))
+      .orderBy(asc(member.createdAt)),
+    getWorkspaceOverview(ctx.workspace.id),
+    listWorkspaceConnections(ctx.workspace.id),
+  ]);
 
   return (
     <SettingsClient
@@ -33,7 +39,8 @@ export default async function SettingsPage() {
         ctx.role,
         "workspace:manage_members",
       )}
-      initialTwoFactorEnabled={ctx.user.twoFactorEnabled}
+      overview={overview}
+      connections={connections}
       initialMembers={rows.map((r) => ({
         id: r.id,
         userId: r.userId,

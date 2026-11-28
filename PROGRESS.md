@@ -5,6 +5,19 @@
 
 ---
 
+## Checkpoint 10 — Mandatory Sequential Login Gate, Vault Recovery Cookie, Account Overview in Settings & Adaptive Brand Identity
+
+**Completed At:** 2026-11-29  
+**Status:** Complete & Verified
+
+- **Standalone First-Run Login Gate:** `(dashboard)/layout.tsx` hides navigation chrome while onboarding is incomplete and locks entry onto the full-screen 5-step sequential wizard (`GoDaddy -> Namecheap -> Name.com -> Cloudflare -> Vercel`, zero skip bypass), enforcing `POST /api/onboarding/complete` (`domyn_onboarded`) before unlocking `/domains`.
+- **Two Auth Options Per Platform:** Each step provides explicit step progress (`Step X of 5`, `% complete`), Option 1 (official direct platform login / Google SSO in a new tab), and Option 2 (step-by-step API key / token guide with direct credential URLs and inline verification).
+- **Encrypted Serverless Vault Persistence:** Added `domyn_vault` (`HttpOnly`, `SameSite=Lax`, `AES-256-GCM`) in `src/lib/auth/vault-cookie.ts` to hydrate workspace provider connections seamlessly across serverless cold starts without exposing client secrets.
+- **Account & Overview Relocation + Adaptive Brand:** Removed `Overview` from the sidebar (`/` redirects to `/domains`), moved infrastructure overview cards, expiring domains, connected platforms, and recent activity feed into `/settings` (`Account, Infrastructure Overview & Settings`), renamed default organization to `Primary Workspace`, added `DomynLogo` (`src/components/shared/domyn-logo.tsx`), adaptive dark/light SVG favicon (`src/app/icon.svg`), and updated metadata title (`Domyn — Autonomous Domain Control Plane`).
+- **Verification:** `pnpm typecheck`, `pnpm lint`, `pnpm test` (11 files, 30 tests), and `pnpm test:e2e` (8 specs) all passed cleanly.
+
+---
+
 ## Checkpoint 9 — Direct Workspace Entry & Sequential Provider Onboarding
 
 **Completed At:** 2026-11-29  

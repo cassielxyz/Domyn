@@ -143,7 +143,7 @@ export function ProvidersClient({
           <Badge variant="outline">Read-only role (Admin/Owner required to connect)</Badge>
         ) : (
           <Button asChild variant="outline" size="sm">
-            <Link href="/?setup=1">Step-by-Step Setup</Link>
+            <Link href="/settings">Account &amp; Overview</Link>
           </Button>
         )}
       </div>

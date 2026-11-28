@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { connectAllProvidersViaWizard } from "./helpers/onboard";
 
 test.describe("Phase 5 — Vercel Automation", () => {
   test("protects launchcraft.dev with Cloudflare and connects it to a Vercel project with dynamic DNS reconciliation", async ({
@@ -9,40 +10,8 @@ test.describe("Phase 5 — Vercel Automation", () => {
       if (msg.type() === "error") consoleErrors.push(msg.text());
     });
 
-    // Open /providers directly & connect GoDaddy, Cloudflare, and Vercel
-    await page.goto("/providers");
-
-    await page.getByRole("button", { name: "Connect GoDaddy" }).click();
-    await page.getByLabel("Personal Access Token").fill("gd_pat_e2e_v_1111");
-    await page
-      .getByRole("dialog")
-      .getByRole("button", { name: "Connect GoDaddy" })
-      .click();
-    await expect(page.getByText("gd_••••1111")).toBeVisible({ timeout: 15000 });
-
-    await page.getByRole("button", { name: "Connect Cloudflare" }).click();
-    await page.getByLabel("Scoped API Token").fill("cf_pat_e2e_v_2222");
-    await page
-      .getByRole("dialog")
-      .getByRole("button", { name: "Connect Cloudflare" })
-      .click();
-    await expect(page.getByText("cf_••••2222")).toBeVisible({ timeout: 15000 });
-
-    await page.getByRole("button", { name: "Connect Vercel" }).click();
-    await page
-      .getByRole("dialog")
-      .getByLabel("Access Token")
-      .fill("vc_pat_e2e_v_3333");
-    await page
-      .getByRole("dialog")
-      .getByRole("button", { name: "Connect Vercel" })
-      .click();
-    await expect(page.getByText("vc_••••3333")).toBeVisible({ timeout: 15000 });
-
-    // Sync domains and open launchcraft.dev
-    await page.getByRole("link", { name: "Domains" }).first().click();
-    await expect(page).toHaveURL("/domains");
-    await page.getByRole("button", { name: "Sync Providers" }).first().click();
+    // Complete mandatory 5-step onboarding & initial sync
+    await connectAllProvidersViaWizard(page);
     await expect(page.getByText("launchcraft.dev").first()).toBeVisible({
       timeout: 20000,
     });

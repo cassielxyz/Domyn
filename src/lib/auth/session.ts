@@ -22,6 +22,10 @@ import {
   WORKSPACE_COOKIE_NAME,
   WORKSPACE_INTERNAL_HEADER,
 } from "./workspace-cookie";
+import {
+  hydrateWorkspaceFromVaultCookie,
+  VAULT_BACKUP_COOKIE_NAME,
+} from "./vault-cookie";
 import { recordAuditEvent } from "@/lib/automation/audit";
 
 export class AuthzError extends Error {
@@ -103,7 +107,10 @@ async function ensureUserWorkspace(
     const memberId = crypto.randomUUID();
     const firstWord = userName.trim().split(/\s+/)[0] || "Primary";
     const safeSlug = `ws-${orgId.replace(/[^a-z0-9]/gi, "").slice(0, 12).toLowerCase()}`;
-    const orgName = `${firstWord}'s Workspace`;
+    const orgName =
+      userName === "Workspace Operator"
+        ? "Primary Workspace"
+        : `${firstWord}'s Workspace`;
 
     await db
       .insert(organization)
@@ -229,6 +236,13 @@ export async function getAuthenticatedContext(
     verified.w,
     verified.w,
   );
+
+  // Seamlessly rehydrate encrypted connections on serverless cold starts
+  const vaultCookie = extractCookieValue(
+    hdrs.get("cookie"),
+    VAULT_BACKUP_COOKIE_NAME,
+  );
+  await hydrateWorkspaceFromVaultCookie(active.id, verified.u, vaultCookie);
 
   return {
     user: {

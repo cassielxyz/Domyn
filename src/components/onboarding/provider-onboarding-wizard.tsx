@@ -5,16 +5,17 @@ import { useRouter } from "next/navigation";
 import {
   ArrowRightIcon,
   CheckCircle2Icon,
-  GlobeIcon,
-  InfoIcon,
-  PlugIcon,
+  ExternalLinkIcon,
+  KeyRoundIcon,
+  LockIcon,
+  LogInIcon,
   ShieldCheckIcon,
-  SkipForwardIcon,
 } from "lucide-react";
 import { toast } from "sonner";
 import type { ProviderType } from "@/db/schema";
 import type { SanitizedProviderConnection } from "@/lib/providers/connections";
 import { PROVIDER_CATALOG, PROVIDER_ORDER } from "@/lib/providers/metadata";
+import { DomynLogo } from "@/components/shared/domyn-logo";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -45,33 +46,122 @@ import {
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
 
+interface PlatformGuideSpec {
+  loginButtonLabel: string;
+  loginUrl: string;
+  loginNote: string;
+  keyPortalUrl: string;
+  keyPortalLabel: string;
+  summary: string;
+  steps: string[];
+}
+
+const PLATFORM_GUIDES: Record<ProviderType, PlatformGuideSpec> = {
+  godaddy: {
+    loginButtonLabel: "Sign in to GoDaddy (Account / Google SSO)",
+    loginUrl: "https://sso.godaddy.com/?app=developer",
+    loginNote:
+      "Sign in directly on GoDaddy (including Google SSO & 2FA) in the opened tab, then copy your API Key/Token back here. Domyn never captures your GoDaddy password.",
+    keyPortalUrl: "https://developer.godaddy.com/keys",
+    keyPortalLabel: "Open GoDaddy API Keys Console",
+    summary: "Grants domain inventory sync and explicit nameserver/DNS updates.",
+    steps: [
+      "Open the GoDaddy API Keys Console using the direct link below.",
+      "Click Create New API Key, select Production, and copy your Token or Key/Secret.",
+      "Paste the credentials below and click Verify & Connect GoDaddy.",
+    ],
+  },
+  namecheap: {
+    loginButtonLabel: "Sign in to Namecheap Account",
+    loginUrl: "https://www.namecheap.com/myaccount/login/",
+    loginNote:
+      "Sign in directly on Namecheap (supports 2FA), enable API Access, and copy your ApiUser and ApiKey cleanly below.",
+    keyPortalUrl: "https://ap.www.namecheap.com/settings/tools/apiaccess/",
+    keyPortalLabel: "Open Namecheap API Access Settings",
+    summary: "Enables domain discovery, DNS snapshots, and custom NS updates.",
+    steps: [
+      "Open Namecheap Profile → Tools → Namecheap API Access.",
+      "Toggle API Access ON and add your server public IPv4 to Whitelisted IPs.",
+      "Paste your ApiUser, ApiKey, and Whitelisted ClientIp below.",
+    ],
+  },
+  namecom: {
+    loginButtonLabel: "Sign in to Name.com (Account / Google SSO)",
+    loginUrl: "https://www.name.com/account/login",
+    loginNote:
+      "Sign in directly on Name.com (supports Username/Password or Google Sign-In), then generate an API Token under Security.",
+    keyPortalUrl: "https://www.name.com/account/settings/security/api-tokens",
+    keyPortalLabel: "Open Name.com API Tokens Page",
+    summary: "Authorizes Core API v1 domains, DNS, and automated DNSSEC DS cleanup.",
+    steps: [
+      "Open Name.com Account Settings → Security → API Tokens.",
+      "Create a new API Token and copy both your Account Username and Token.",
+      "Enter Username and API Token below to verify connectivity.",
+    ],
+  },
+  cloudflare: {
+    loginButtonLabel: "Sign in to Cloudflare (Email / Google / Apple SSO)",
+    loginUrl: "https://dash.cloudflare.com/login",
+    loginNote:
+      "Sign in directly on Cloudflare (Email, Google SSO, or Apple SSO), then create a least-privilege Scoped API Token.",
+    keyPortalUrl: "https://dash.cloudflare.com/profile/api-tokens",
+    keyPortalLabel: "Open Cloudflare API Tokens Dashboard",
+    summary: "Required for autonomous zone protection, DNS preservation, and Universal SSL.",
+    steps: [
+      "Open My Profile → API Tokens in the Cloudflare dashboard.",
+      "Create a Custom Token with Zone:Read/Edit, DNS:Read/Edit, Zone Settings:Edit, and SSL:Read.",
+      "Paste the Scoped API Token below (Account ID is optional and auto-discovered).",
+    ],
+  },
+  vercel: {
+    loginButtonLabel: "Sign in to Vercel (Google / GitHub / Email SSO)",
+    loginUrl: "https://vercel.com/login",
+    loginNote:
+      "Sign in directly on Vercel (Google, GitHub, GitLab, or Email), then generate an Access Token to authorize teams and projects.",
+    keyPortalUrl: "https://vercel.com/account/tokens",
+    keyPortalLabel: "Open Vercel Account Tokens Page",
+    summary: "Unlocks team & project listing, domain binding, and dynamic DNS verification.",
+    steps: [
+      "Open Vercel Account Settings → Tokens using the link below.",
+      "Create a token scoped to your personal account or target Vercel team.",
+      "Paste the Access Token below and complete final setup.",
+    ],
+  },
+};
+
 export function ProviderOnboardingWizard({
   initialConnections,
   egressIpv4Hint,
   canManage,
+  fullScreen = true,
   onFinished,
 }: {
   initialConnections: SanitizedProviderConnection[];
   egressIpv4Hint: string | null;
   canManage: boolean;
+  fullScreen?: boolean;
   onFinished?: () => void;
 }) {
   const router = useRouter();
   const [connections, setConnections] = React.useState(initialConnections);
-  const [skippedProviders, setSkippedProviders] = React.useState<
-    Set<ProviderType>
-  >(new Set());
 
-  const firstUnconnectedIdx = Math.max(
-    0,
-    PROVIDER_ORDER.findIndex(
-      (p) => !initialConnections.some((c) => c.provider === p && c.status !== "disconnected"),
-    ),
+  const firstUnconnectedIdx = PROVIDER_ORDER.findIndex(
+    (p) =>
+      !initialConnections.some(
+        (c) => c.provider === p && c.status !== "disconnected",
+      ),
   );
-  const [stepIndex, setStepIndex] = React.useState(firstUnconnectedIdx);
+  const [stepIndex, setStepIndex] = React.useState(
+    firstUnconnectedIdx === -1 ? PROVIDER_ORDER.length - 1 : firstUnconnectedIdx,
+  );
+  const [authOption, setAuthOption] = React.useState<"direct_login" | "api_key">(
+    "api_key",
+  );
+  const [openedPortalNotice, setOpenedPortalNotice] = React.useState(false);
 
   const currentProvider = PROVIDER_ORDER[stepIndex]!;
   const spec = PROVIDER_CATALOG[currentProvider];
+  const guide = PLATFORM_GUIDES[currentProvider];
   const existingConn = connections.find(
     (c) => c.provider === currentProvider && c.status !== "disconnected",
   );
@@ -81,7 +171,7 @@ export function ProviderOnboardingWizard({
     "production",
   );
 
-  // Provider credential fields
+  // Credential fields
   const [gdAuthMethod, setGdAuthMethod] = React.useState<"pat" | "sso_key">("pat");
   const [gdToken, setGdToken] = React.useState("");
   const [gdApiKey, setGdApiKey] = React.useState("");
@@ -105,8 +195,9 @@ export function ProviderOnboardingWizard({
   const [vcTeamId, setVcTeamId] = React.useState("");
 
   const [isConnecting, setIsConnecting] = React.useState(false);
-  const [isSyncingAll, setIsSyncingAll] = React.useState(false);
+  const [isCompleting, setIsCompleting] = React.useState(false);
   const [errorMsg, setErrorMsg] = React.useState<string | null>(null);
+  const credentialInputRef = React.useRef<HTMLInputElement | null>(null);
 
   function switchToStep(nextIdx: number) {
     const nextProvider = PROVIDER_ORDER[nextIdx]!;
@@ -114,6 +205,7 @@ export function ProviderOnboardingWizard({
     setLabel(`${PROVIDER_CATALOG[nextProvider].displayName} Account`);
     setEnvironment("production");
     setErrorMsg(null);
+    setOpenedPortalNotice(false);
   }
 
   function buildPayload(): Record<string, unknown> {
@@ -164,6 +256,54 @@ export function ProviderOnboardingWizard({
     }
   }
 
+  function handleDirectLoginClick() {
+    setAuthOption("direct_login");
+    setOpenedPortalNotice(true);
+    window.open(guide.loginUrl, "_blank", "noopener,noreferrer");
+    window.setTimeout(() => {
+      credentialInputRef.current?.focus();
+    }, 150);
+  }
+
+  function handleApiGuideClick() {
+    setAuthOption("api_key");
+    setOpenedPortalNotice(false);
+    window.setTimeout(() => {
+      credentialInputRef.current?.focus();
+    }, 100);
+  }
+
+  async function finalizeOnboarding() {
+    setIsCompleting(true);
+    try {
+      const res = await fetch("/api/onboarding/complete", {
+        method: "POST",
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        synced?: { discoveredDomains?: number };
+      };
+      if (!res.ok) {
+        setErrorMsg(
+          data.error ?? "Connect all 5 required accounts before continuing.",
+        );
+        return;
+      }
+      toast.success(
+        `All 5 platforms connected. Discovered ${data.synced?.discoveredDomains ?? 0} domain(s).`,
+        { id: "onboarding-step", duration: 2500 },
+      );
+      if (onFinished) {
+        onFinished();
+      } else {
+        router.push("/domains");
+        router.refresh();
+      }
+    } finally {
+      setIsCompleting(false);
+    }
+  }
+
   async function handleConnectStep(e: React.FormEvent) {
     e.preventDefault();
     setErrorMsg(null);
@@ -179,135 +319,137 @@ export function ProviderOnboardingWizard({
         error?: string;
       };
       if (!res.ok || !data.connection) {
-        setErrorMsg(data.error ?? `Failed to connect ${spec.displayName}.`);
+        setErrorMsg(data.error ?? `Failed to verify ${spec.displayName}.`);
         return;
       }
 
-      setConnections((prev) => [
-        ...prev.filter((c) => c.id !== data.connection!.id),
-        data.connection!,
-      ]);
-      setSkippedProviders((prev) => {
-        const next = new Set(prev);
-        next.delete(currentProvider);
-        return next;
+      const nextConnections = [
+        ...connections.filter((c) => c.provider !== currentProvider),
+        data.connection,
+      ];
+      setConnections(nextConnections);
+      toast.success(`${spec.displayName} account connected securely.`, {
+        id: "onboarding-step",
+        duration: 2500,
       });
-      toast.success(`${spec.displayName} verified and connected.`);
 
-      if (stepIndex < PROVIDER_ORDER.length - 1) {
-        switchToStep(stepIndex + 1);
+      // Find next unconnected step in order, or finalize once all 5 are connected
+      const nextUnconnected = PROVIDER_ORDER.findIndex(
+        (p) =>
+          !nextConnections.some(
+            (c) => c.provider === p && c.status !== "disconnected",
+          ),
+      );
+      if (nextUnconnected !== -1) {
+        switchToStep(nextUnconnected);
       } else {
-        await handleFinishAndDiscover();
+        await finalizeOnboarding();
       }
     } finally {
       setIsConnecting(false);
     }
   }
 
-  function handleSkipStep() {
-    setSkippedProviders((prev) => new Set(prev).add(currentProvider));
-    if (stepIndex < PROVIDER_ORDER.length - 1) {
-      switchToStep(stepIndex + 1);
-    } else {
-      void handleFinishAndDiscover();
-    }
-  }
-
-  async function handleFinishAndDiscover() {
-    setIsSyncingAll(true);
-    try {
-      const connectedCount = connections.filter(
-        (c) => c.status !== "disconnected",
-      ).length;
-      if (connectedCount > 0) {
-        const res = await fetch("/api/domains/sync", { method: "POST" });
-        const syncData = (await res.json().catch(() => ({}))) as {
-          discoveredDomains?: number;
-        };
-        toast.success(
-          `Synced ${syncData.discoveredDomains ?? 0} domain(s) across ${connectedCount} provider(s).`,
-        );
-      }
-      if (onFinished) {
-        onFinished();
-      } else {
-        router.push(connectedCount > 0 ? "/domains" : "/?skipOnboarding=1");
-        router.refresh();
-      }
-    } finally {
-      setIsSyncingAll(false);
-    }
-  }
-
-  const connectedProvidersCount = new Set(
-    connections.filter((c) => c.status !== "disconnected").map((c) => c.provider),
-  ).size;
+  const connectedSet = new Set(
+    connections
+      .filter((c) => c.status !== "disconnected")
+      .map((c) => c.provider),
+  );
+  const completedCount = connectedSet.size;
+  const progressPercent = Math.round(
+    (completedCount / PROVIDER_ORDER.length) * 100,
+  );
+  const allConnected = completedCount === PROVIDER_ORDER.length;
 
   return (
-    <div className="flex flex-col gap-5">
-      <div className="flex flex-col justify-between gap-3 border-b border-border pb-4 sm:flex-row sm:items-center">
-        <div className="flex flex-col gap-1 min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <Badge variant="outline" className="font-mono text-[11px] tabular-nums">
-              Step {stepIndex + 1} of {PROVIDER_ORDER.length}
-            </Badge>
-            <h1 className="text-xl font-semibold tracking-tight text-foreground sm:text-2xl">
-              Connect Your Provider Accounts
-            </h1>
+    <div
+      className={cn(
+        "flex w-full flex-col gap-6",
+        fullScreen && "mx-auto max-w-4xl px-4 py-8 sm:px-6 lg:py-10",
+      )}
+    >
+      {/* Clean Standalone Brand Header when Full-Screen Onboarding */}
+      {fullScreen ? (
+        <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
+          <div className="flex flex-col gap-1">
+            <DomynLogo size="lg" />
+            <p className="text-xs text-muted-foreground">
+              One Dashboard. Every Domain. Fully Automated.
+            </p>
           </div>
-          <p className="text-sm text-muted-foreground">
-            Connect GoDaddy, Namecheap, Name.com, Cloudflare, and Vercel one by one to discover and automate your domains.
-          </p>
+          <Badge variant="outline" className="font-mono text-xs tabular-nums">
+            {completedCount} / {PROVIDER_ORDER.length} Platforms Connected
+          </Badge>
+        </header>
+      ) : null}
+
+      {/* Overall Setup Progress */}
+      <div className="flex flex-col gap-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-col gap-0.5">
+            <div className="flex items-center gap-2">
+              <Badge
+                variant="outline"
+                className="font-mono text-[11px] tabular-nums"
+              >
+                Step {stepIndex + 1} of {PROVIDER_ORDER.length}
+              </Badge>
+              <h1 className="text-xl font-semibold tracking-tight text-foreground sm:text-2xl">
+                Connect Your Platform Accounts
+              </h1>
+            </div>
+            <p className="text-sm text-muted-foreground">
+              Sign in and authorize every registrar, Cloudflare, and Vercel account sequentially to unlock your unified domain control plane.
+            </p>
+          </div>
+          <span className="font-mono text-xs font-medium text-foreground tabular-nums">
+            {progressPercent}% complete
+          </span>
         </div>
 
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          disabled={isSyncingAll}
-          onClick={() => void handleFinishAndDiscover()}
+        <div
+          role="progressbar"
+          aria-valuenow={progressPercent}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-label="Platform onboarding progress"
+          className="h-2 w-full overflow-hidden rounded-full bg-muted"
         >
-          {isSyncingAll ? (
-            <>
-              <Spinner className="size-3.5" />
-              <span>Syncing…</span>
-            </>
-          ) : (
-            <>
-              <GlobeIcon className="size-4" aria-hidden="true" />
-              <span>
-                {connectedProvidersCount > 0
-                  ? "Finish & Sync Domains"
-                  : "Skip Setup"}
-              </span>
-            </>
-          )}
-        </Button>
+          <div
+            className="h-full bg-primary transition-[width] duration-300 ease-out"
+            style={{ width: `${progressPercent}%` }}
+          />
+        </div>
       </div>
 
-      {/* Sequential Stepper Navigation */}
+      {/* Sequential 5-Step Progress Stepper (Future unconnected steps locked) */}
       <nav
-        aria-label="Provider connection steps"
+        aria-label="Platform setup steps"
         className="grid grid-cols-2 gap-2 sm:grid-cols-5"
       >
         {PROVIDER_ORDER.map((prov, idx) => {
           const itemSpec = PROVIDER_CATALOG[prov];
-          const isConnected = connections.some(
-            (c) => c.provider === prov && c.status !== "disconnected",
-          );
-          const isSkipped = skippedProviders.has(prov);
+          const isConnected = connectedSet.has(prov);
           const isCurrent = idx === stepIndex;
+          const prevConnected =
+            idx === 0 || connectedSet.has(PROVIDER_ORDER[idx - 1]!);
+          const isUnlocked = isConnected || isCurrent || prevConnected;
 
           return (
             <button
               key={prov}
               type="button"
-              onClick={() => switchToStep(idx)}
+              disabled={!isUnlocked}
+              onClick={() => {
+                if (isUnlocked) switchToStep(idx);
+              }}
               className={cn(
                 "flex flex-col gap-1 rounded-lg border px-3 py-2.5 text-left transition-colors min-w-0",
                 isCurrent
                   ? "border-primary bg-accent/60 text-foreground"
-                  : "border-border bg-card text-muted-foreground hover:border-foreground/30 hover:text-foreground",
+                  : isConnected
+                    ? "border-[var(--status-success-border)] bg-[var(--status-success-bg)]/40 text-foreground"
+                    : "border-border bg-card text-muted-foreground opacity-65",
               )}
             >
               <div className="flex items-center justify-between gap-1">
@@ -319,8 +461,11 @@ export function ProviderOnboardingWizard({
                     className="size-3.5 shrink-0 text-[var(--status-success-fg)]"
                     aria-hidden="true"
                   />
-                ) : isSkipped ? (
-                  <span className="text-[10px] text-muted-foreground">Skipped</span>
+                ) : !isUnlocked ? (
+                  <LockIcon
+                    className="size-3 shrink-0 text-muted-foreground"
+                    aria-hidden="true"
+                  />
                 ) : null}
               </div>
               <span className="truncate text-xs font-medium text-foreground">
@@ -331,33 +476,128 @@ export function ProviderOnboardingWizard({
         })}
       </nav>
 
-      {/* Active Provider Connection Card */}
+      {/* Active Step Card */}
       <Card className="border-border bg-card shadow-none">
         <CardHeader className="border-b border-border pb-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <div className="flex size-8 shrink-0 items-center justify-center rounded-md border border-border bg-muted">
-                <PlugIcon className="size-4 text-foreground" aria-hidden="true" />
-              </div>
-              <div className="min-w-0">
-                <CardTitle className="text-base font-semibold">
-                  Connect {spec.displayName}
-                </CardTitle>
-                <CardDescription className="text-xs">
-                  Credentials are encrypted server-side (`AES-256-GCM`) and never returned to the browser.
-                </CardDescription>
-              </div>
+            <div>
+              <CardTitle className="text-base font-semibold">
+                {spec.displayName} Account Login
+              </CardTitle>
+              <CardDescription className="text-xs">
+                {guide.summary} Credentials stay encrypted on the server (AES-256-GCM) and persist across sessions.
+              </CardDescription>
             </div>
             {existingConn ? (
-              <StatusBadge tone="success" label={`Connected (${existingConn.maskedPreview})`} />
+              <StatusBadge
+                tone="success"
+                label={`Connected (${existingConn.maskedPreview})`}
+              />
             ) : (
-              <StatusBadge tone="neutral" label="Pending" />
+              <StatusBadge tone="warning" label="Required" />
             )}
+          </div>
+
+          {/* 2 Primary Connection Method Buttons */}
+          <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+            <Button
+              type="button"
+              variant={authOption === "direct_login" ? "default" : "outline"}
+              className="h-auto min-h-11 justify-start gap-2.5 px-3.5 py-2.5 text-left whitespace-normal"
+              onClick={handleDirectLoginClick}
+            >
+              <LogInIcon className="size-4 shrink-0" aria-hidden="true" />
+              <div className="flex flex-col items-start">
+                <span className="text-xs font-semibold leading-tight">
+                  {guide.loginButtonLabel}
+                </span>
+                <span className="text-[11px] opacity-80 font-normal">
+                  Opens official sign-in portal (supports Google SSO &amp; MFA)
+                </span>
+              </div>
+            </Button>
+
+            <Button
+              type="button"
+              variant={authOption === "api_key" ? "default" : "outline"}
+              className="h-auto min-h-11 justify-start gap-2.5 px-3.5 py-2.5 text-left whitespace-normal"
+              onClick={handleApiGuideClick}
+            >
+              <KeyRoundIcon className="size-4 shrink-0" aria-hidden="true" />
+              <div className="flex flex-col items-start">
+                <span className="text-xs font-semibold leading-tight">
+                  Paste API Key &amp; Token (Step-by-Step)
+                </span>
+                <span className="text-[11px] opacity-80 font-normal">
+                  Guided instructions with direct token creation link
+                </span>
+              </div>
+            </Button>
           </div>
         </CardHeader>
 
         <form onSubmit={(e) => void handleConnectStep(e)} noValidate>
           <CardContent className="grid grid-cols-1 gap-6 pt-5 lg:grid-cols-12">
+            {/* Step-by-Step Instructions Panel */}
+            <div className="flex flex-col gap-3 lg:col-span-5">
+              {openedPortalNotice ? (
+                <Alert>
+                  <LogInIcon className="size-4" />
+                  <AlertTitle>Complete Sign-In in Opened Tab</AlertTitle>
+                  <AlertDescription className="text-xs leading-relaxed">
+                    {guide.loginNote}
+                  </AlertDescription>
+                </Alert>
+              ) : null}
+
+              <div className="rounded-md border border-border bg-muted/30 p-3.5 text-xs">
+                <span className="mb-2 block font-semibold text-foreground">
+                  Step-by-Step Setup Instructions
+                </span>
+                <ol className="flex list-decimal flex-col gap-1.5 pl-4 text-muted-foreground">
+                  {guide.steps.map((stepText, idx) => (
+                    <li key={idx} className="leading-relaxed">
+                      {stepText}
+                    </li>
+                  ))}
+                </ol>
+                <div className="mt-3">
+                  <Button asChild variant="outline" size="sm" className="w-full">
+                    <a
+                      href={guide.keyPortalUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      <span>{guide.keyPortalLabel}</span>
+                      <ExternalLinkIcon className="size-3.5" aria-hidden="true" />
+                    </a>
+                  </Button>
+                </div>
+              </div>
+
+              <div className="rounded-md border border-border bg-card p-3.5 text-xs">
+                <div className="mb-2 flex items-center gap-1.5 font-medium text-foreground">
+                  <ShieldCheckIcon
+                    className="size-3.5 text-primary"
+                    aria-hidden="true"
+                  />
+                  <span>Required Least-Privilege Scopes</span>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {spec.requiredScopesSummary.map((scope) => (
+                    <Badge
+                      key={scope}
+                      variant="outline"
+                      className="max-w-full whitespace-normal break-words text-left font-normal text-[11px]"
+                    >
+                      {scope}
+                    </Badge>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            {/* Credential Input Fields */}
             <div className="lg:col-span-7">
               <FieldGroup className="gap-4">
                 <Field>
@@ -426,6 +666,7 @@ export function ProviderOnboardingWizard({
                           Personal Access Token
                         </FieldLabel>
                         <Input
+                          ref={credentialInputRef}
                           id="onboard-gd-pat"
                           type="password"
                           autoComplete="off"
@@ -440,6 +681,7 @@ export function ProviderOnboardingWizard({
                         <Field>
                           <FieldLabel htmlFor="onboard-gd-key">API Key</FieldLabel>
                           <Input
+                            ref={credentialInputRef}
                             id="onboard-gd-key"
                             autoComplete="off"
                             value={gdApiKey}
@@ -470,6 +712,7 @@ export function ProviderOnboardingWizard({
                     <Field>
                       <FieldLabel htmlFor="onboard-nc-user">ApiUser</FieldLabel>
                       <Input
+                        ref={credentialInputRef}
                         id="onboard-nc-user"
                         autoComplete="off"
                         value={ncApiUser}
@@ -523,6 +766,7 @@ export function ProviderOnboardingWizard({
                         Name.com Username
                       </FieldLabel>
                       <Input
+                        ref={credentialInputRef}
                         id="onboard-nm-user"
                         autoComplete="off"
                         value={nmUsername}
@@ -551,6 +795,7 @@ export function ProviderOnboardingWizard({
                         Scoped API Token
                       </FieldLabel>
                       <Input
+                        ref={credentialInputRef}
                         id="onboard-cf-token"
                         type="password"
                         autoComplete="off"
@@ -560,7 +805,7 @@ export function ProviderOnboardingWizard({
                         required
                       />
                       <FieldDescription>
-                        Zone Read/Edit, DNS Read/Edit, Zone Settings Edit, SSL Read.
+                        Requires Zone Read/Edit, DNS Read/Edit, Zone Settings Edit, SSL Read.
                       </FieldDescription>
                     </Field>
                     <Field>
@@ -600,7 +845,7 @@ export function ProviderOnboardingWizard({
                               Vercel Access Token (Bearer)
                             </SelectItem>
                             <SelectItem value="oauth">
-                              Sign in with Vercel OAuth Token
+                              Vercel OAuth Token
                             </SelectItem>
                           </SelectGroup>
                         </SelectContent>
@@ -609,6 +854,7 @@ export function ProviderOnboardingWizard({
                     <Field>
                       <FieldLabel htmlFor="onboard-vc-token">Access Token</FieldLabel>
                       <Input
+                        ref={credentialInputRef}
                         id="onboard-vc-token"
                         type="password"
                         autoComplete="off"
@@ -636,83 +882,63 @@ export function ProviderOnboardingWizard({
 
                 {errorMsg ? (
                   <Alert variant="destructive">
-                    <AlertTitle>Verification Failed</AlertTitle>
+                    <AlertTitle>Connection Error</AlertTitle>
                     <AlertDescription>{errorMsg}</AlertDescription>
                   </Alert>
                 ) : null}
               </FieldGroup>
             </div>
-
-            {/* Right column: Required Scopes & Provider Limitations */}
-            <div className="flex flex-col gap-3 lg:col-span-5">
-              <div className="rounded-md border border-border bg-muted/30 p-3.5 text-xs">
-                <div className="flex items-center gap-1.5 font-medium text-foreground mb-2">
-                  <ShieldCheckIcon className="size-3.5 text-primary" aria-hidden="true" />
-                  <span>Required Permissions</span>
-                </div>
-                <ul className="flex flex-wrap gap-1.5">
-                  {spec.requiredScopesSummary.map((scope) => (
-                    <Badge
-                      key={scope}
-                      variant="outline"
-                      className="max-w-full whitespace-normal break-words text-left font-normal text-[11px]"
-                    >
-                      {scope}
-                    </Badge>
-                  ))}
-                </ul>
-              </div>
-
-              <div className="rounded-md border border-border bg-card p-3.5 text-xs">
-                <div className="flex items-center gap-1.5 font-medium text-foreground mb-2">
-                  <InfoIcon className="size-3.5 text-muted-foreground" aria-hidden="true" />
-                  <span>API Notes &amp; Limitations</span>
-                </div>
-                <ul className="flex flex-col gap-1.5 text-muted-foreground">
-                  {spec.limitations.map((lim, i) => (
-                    <li key={i} className="leading-relaxed">
-                      • {lim}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            </div>
           </CardContent>
 
           <CardFooter className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={handleSkipStep}
-            >
-              <SkipForwardIcon className="size-4" aria-hidden="true" />
-              <span>
-                {stepIndex < PROVIDER_ORDER.length - 1
-                  ? `Skip ${spec.displayName}`
-                  : "Skip & Finish Setup"}
-              </span>
-            </Button>
+            <span className="text-xs text-muted-foreground">
+              All 5 platforms must be verified sequentially before entering the dashboard.
+            </span>
 
             {canManage ? (
-              <Button type="submit" disabled={isConnecting || isSyncingAll}>
-                {isConnecting ? (
-                  <>
-                    <Spinner className="size-4" />
-                    <span>Verifying {spec.displayName}…</span>
-                  </>
-                ) : stepIndex < PROVIDER_ORDER.length - 1 ? (
-                  <>
-                    <span>Verify &amp; Connect {spec.displayName}</span>
-                    <ArrowRightIcon className="size-4" aria-hidden="true" />
-                  </>
-                ) : (
-                  <>
-                    <span>Connect {spec.displayName} &amp; Sync Domains</span>
-                    <ArrowRightIcon className="size-4" aria-hidden="true" />
-                  </>
-                )}
-              </Button>
+              <div className="flex items-center gap-2">
+                {allConnected ? (
+                  <Button
+                    type="button"
+                    disabled={isCompleting}
+                    onClick={() => void finalizeOnboarding()}
+                  >
+                    {isCompleting ? (
+                      <>
+                        <Spinner className="size-4" />
+                        <span>Syncing Infrastructure…</span>
+                      </>
+                    ) : (
+                      <>
+                        <span>Enter Control Plane</span>
+                        <ArrowRightIcon className="size-4" aria-hidden="true" />
+                      </>
+                    )}
+                  </Button>
+                ) : null}
+                <Button
+                  type="submit"
+                  variant={allConnected ? "outline" : "default"}
+                  disabled={isConnecting || isCompleting}
+                >
+                  {isConnecting ? (
+                    <>
+                      <Spinner className="size-4" />
+                      <span>Verifying {spec.displayName}…</span>
+                    </>
+                  ) : stepIndex < PROVIDER_ORDER.length - 1 ? (
+                    <>
+                      <span>Verify &amp; Connect {spec.displayName}</span>
+                      <ArrowRightIcon className="size-4" aria-hidden="true" />
+                    </>
+                  ) : (
+                    <>
+                      <span>Connect {spec.displayName} &amp; Launch Domyn</span>
+                      <ArrowRightIcon className="size-4" aria-hidden="true" />
+                    </>
+                  )}
+                </Button>
+              </div>
             ) : null}
           </CardFooter>
         </form>

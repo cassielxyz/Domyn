@@ -1,13 +1,23 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
+  ActivityIcon,
+  ClockAlertIcon,
+  GlobeIcon,
+  PlugIcon,
   ShieldCheckIcon,
   Trash2Icon,
+  TriangleIcon,
   UserPlusIcon,
 } from "lucide-react";
 import { toast } from "sonner";
+import type { OverviewSnapshot } from "@/lib/dashboard/overview";
+import type { SanitizedProviderConnection } from "@/lib/providers/connections";
+import { PROVIDER_CATALOG } from "@/lib/providers/metadata";
+import { StatusBadge, statusToneFromValue } from "@/components/shared/status-badge";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -42,18 +52,38 @@ export interface WorkspaceMemberItem {
   createdAt: string;
 }
 
+function formatShortDate(iso: string): string {
+  return new Intl.DateTimeFormat("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  }).format(new Date(iso));
+}
+
+function formatDateTime(iso: string): string {
+  return new Intl.DateTimeFormat("en-US", {
+    month: "short",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  }).format(new Date(iso));
+}
+
 export function SettingsClient({
   workspaceName,
   workspaceSlug,
   currentUserRole,
   canManageMembers,
+  overview,
+  connections,
   initialMembers,
 }: {
   workspaceName: string;
   workspaceSlug: string;
   currentUserRole: string;
   canManageMembers: boolean;
-  initialTwoFactorEnabled?: boolean;
+  overview: OverviewSnapshot;
+  connections: SanitizedProviderConnection[];
   initialMembers: WorkspaceMemberItem[];
 }) {
   const router = useRouter();
@@ -137,18 +167,188 @@ export function SettingsClient({
     await refreshMembers();
   }
 
+  const { stats } = overview;
+  const metricCards = [
+    { label: "Total Domains", value: stats.totalDomains, icon: GlobeIcon, href: "/domains" },
+    { label: "Connected Providers", value: stats.connectedProviders, icon: PlugIcon, href: "/providers" },
+    { label: "Cloudflare Protected", value: stats.cloudflareProtectedDomains, icon: ShieldCheckIcon, href: "/domains?status=protected" },
+    { label: "Vercel Connected", value: stats.vercelConnectedDomains, icon: TriangleIcon, href: "/domains?status=connected" },
+    { label: "Pending Configurations", value: stats.pendingConfigurations, icon: ActivityIcon, href: "/automation" },
+    { label: "Expiring Soon (30d)", value: stats.expiringDomainsCount, icon: ClockAlertIcon, href: "/domains" },
+  ];
+
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex flex-col gap-1 border-b border-border pb-5">
-        <h1 className="text-2xl font-semibold tracking-tight">
-          Workspace & Security
-        </h1>
-        <p className="text-sm text-muted-foreground">
-          Manage workspace members, RBAC permissions, signed session protection, and server-side credential encryption.
-        </p>
+      {/* Header */}
+      <div className="flex flex-col justify-between gap-3 border-b border-border pb-5 sm:flex-row sm:items-end">
+        <div className="flex flex-col gap-1">
+          <h1 className="text-2xl font-semibold tracking-tight">
+            Account, Infrastructure Overview &amp; Settings
+          </h1>
+          <p className="text-sm text-muted-foreground">
+            Unified infrastructure metrics, connected platform accounts, workspace RBAC, and server-side encryption status for{" "}
+            <span className="font-medium text-foreground">{workspaceName}</span>.
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Button asChild variant="outline" size="sm">
+            <Link href="/providers">Manage Providers</Link>
+          </Button>
+          <Button asChild size="sm">
+            <Link href="/domains">Open Domain Manager</Link>
+          </Button>
+        </div>
       </div>
 
-      {/* Overview Cards */}
+      {/* Infrastructure Overview Metric Strip (Moved into Account & Settings) */}
+      <section aria-label="Account overview metrics" className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-6">
+        {metricCards.map((item) => {
+          const Icon = item.icon;
+          return (
+            <Link
+              key={item.label}
+              href={item.href}
+              className="group flex flex-col justify-between gap-3 rounded-lg border border-border bg-card p-4 transition-colors hover:border-foreground/25"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-medium text-muted-foreground">
+                  {item.label}
+                </span>
+                <Icon
+                  aria-hidden="true"
+                  className="size-3.5 shrink-0 text-muted-foreground transition-colors group-hover:text-foreground"
+                />
+              </div>
+              <span className="tabular-nums text-2xl font-semibold tracking-tight text-foreground">
+                {item.value}
+              </span>
+            </Link>
+          );
+        })}
+      </section>
+
+      {/* Connected Accounts + Recent Activity + Expiring Domains */}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+        <Card className="border-border bg-card shadow-none lg:col-span-5">
+          <CardHeader className="pb-3">
+            <div className="flex items-center justify-between gap-2">
+              <CardTitle className="text-sm font-semibold">
+                Connected Platform Accounts
+              </CardTitle>
+              <Button asChild variant="ghost" size="xs">
+                <Link href="/providers">View all</Link>
+              </Button>
+            </div>
+            <CardDescription className="text-xs">
+              Server-encrypted provider credentials persisted cleanly across sessions.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-2">
+            {connections.length === 0 ? (
+              <p className="text-xs text-muted-foreground">
+                No connected provider accounts in this workspace.
+              </p>
+            ) : (
+              connections.map((conn) => (
+                <div
+                  key={conn.id}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border px-3 py-2 text-xs min-w-0"
+                >
+                  <div className="flex flex-col min-w-0">
+                    <span className="font-medium text-foreground">
+                      {PROVIDER_CATALOG[conn.provider].displayName}
+                    </span>
+                    <span className="font-mono text-[11px] text-muted-foreground truncate">
+                      {conn.maskedPreview} · {conn.label}
+                    </span>
+                  </div>
+                  <StatusBadge
+                    tone={statusToneFromValue(conn.status)}
+                    label={conn.status}
+                  />
+                </div>
+              ))
+            )}
+          </CardContent>
+        </Card>
+
+        <Card className="border-border bg-card shadow-none lg:col-span-7">
+          <CardHeader className="pb-3">
+            <div className="flex items-center justify-between gap-2">
+              <CardTitle className="text-sm font-semibold">
+                Expiring Domains &amp; Recent Activities
+              </CardTitle>
+              <Button asChild variant="ghost" size="xs">
+                <Link href="/audit">Full audit log</Link>
+              </Button>
+            </div>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-3">
+            {overview.expiringDomains.length > 0 ? (
+              <div className="flex flex-col gap-1.5">
+                <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                  Expiring Within 30 Days
+                </span>
+                {overview.expiringDomains.map((dom) => (
+                  <div
+                    key={dom.id}
+                    className="flex items-center justify-between gap-2 rounded border border-[var(--status-warning-border)] bg-[var(--status-warning-bg)] px-3 py-1.5 text-xs"
+                  >
+                    <span className="font-mono font-medium text-foreground">
+                      {dom.fqdn}
+                    </span>
+                    <span className="tabular-nums text-muted-foreground">
+                      Expires {formatShortDate(dom.expiresAt)}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            ) : null}
+
+            <div className="flex flex-col gap-1.5">
+              <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                Recent Activities
+              </span>
+              {overview.recentActivities.length === 0 ? (
+                <p className="text-xs text-muted-foreground">
+                  No recent infrastructure activities logged yet.
+                </p>
+              ) : (
+                <div className="flex flex-col gap-1.5">
+                  {overview.recentActivities.slice(0, 6).map((act) => (
+                    <div
+                      key={act.id}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded border border-border px-2.5 py-1.5 text-xs min-w-0"
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="font-mono font-medium text-foreground truncate">
+                          {act.action}
+                        </span>
+                        {act.resourceId ? (
+                          <span className="font-mono text-muted-foreground truncate">
+                            {act.resourceId}
+                          </span>
+                        ) : null}
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <StatusBadge
+                          tone={statusToneFromValue(act.outcome)}
+                          label={act.outcome}
+                        />
+                        <span className="tabular-nums text-[11px] text-muted-foreground">
+                          {formatDateTime(act.createdAt)}
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Workspace & Vault Cards */}
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         <Card className="border-border bg-card shadow-none">
           <CardHeader>
@@ -194,7 +394,7 @@ export function SettingsClient({
         <ShieldCheckIcon className="size-4" />
         <AlertTitle>Direct Workspace Session Active</AlertTitle>
         <AlertDescription className="text-xs">
-          Domyn enters directly into your signed `HttpOnly` (`SameSite=Lax`, HMAC-SHA256) workspace without separate password registration, while verifying server-side RBAC, CSRF `Origin` checks, and AAD-bound provider credential encryption on every API call.
+          Domyn binds an HttpOnly, SameSite=Lax, HMAC-SHA256 workspace cookie plus an AES-256-GCM server-encrypted backup vault cookie so connected accounts persist cleanly across sessions without repetitive re-login.
         </AlertDescription>
       </Alert>
 
@@ -202,7 +402,7 @@ export function SettingsClient({
       <Card className="border-border bg-card shadow-none">
         <CardHeader>
           <CardTitle className="text-sm font-semibold">
-            Workspace Members & RBAC
+            Workspace Members &amp; RBAC
           </CardTitle>
           <CardDescription>
             Role matrix: owner (full + delete), admin (providers + members), operator (DNS + automation), viewer (read-only).

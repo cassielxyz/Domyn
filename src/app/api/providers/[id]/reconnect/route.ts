@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { handleApiError, requireWorkspaceRole } from "@/lib/auth/session";
+import { attachSealedVaultCookie } from "@/lib/auth/vault-cookie";
 import {
   connectProviderSchema,
   reconnectStoredProviderConnection,
@@ -22,7 +23,13 @@ export async function POST(
       userAgent: ctx.userAgent,
       input: parsed,
     });
-    return NextResponse.json({ connection });
+    const response = NextResponse.json({ connection });
+    await attachSealedVaultCookie(
+      response,
+      ctx.workspace.id,
+      request.nextUrl.protocol === "https:",
+    );
+    return response;
   } catch (error) {
     return handleApiError(error);
   }

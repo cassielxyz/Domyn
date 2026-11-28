@@ -18,11 +18,15 @@ const jetbrainsMono = JetBrains_Mono({
 
 export const metadata: Metadata = {
   title: {
-    default: "Domyn — Autonomous Domain Management",
+    default: "Domyn — Autonomous Domain Control Plane",
     template: "%s · Domyn",
   },
   description:
     "One Dashboard. Every Domain. Fully Automated. Unify GoDaddy, Namecheap, Name.com, Cloudflare, and Vercel.",
+  icons: {
+    icon: [{ url: "/icon.svg", type: "image/svg+xml" }],
+    shortcut: "/icon.svg",
+  },
 };
 
 export const viewport: Viewport = {
@@ -51,7 +55,7 @@ export default function RootLayout({
         </a>
         <TooltipProvider delayDuration={200}>
           {children}
-          <Toaster position="bottom-right" richColors={false} />
+          <Toaster position="top-center" visibleToasts={2} duration={3000} richColors={false} />
         </TooltipProvider>
       </body>
     </html>

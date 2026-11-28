@@ -4,6 +4,15 @@ All notable changes to **Domyn** will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.2.0] — 2026-11-29
+
+### Changed & Added
+
+- Locked initial entry onto a standalone, chrome-free 5-step sequential provider wizard (`GoDaddy -> Namecheap -> Name.com -> Cloudflare -> Vercel`) with no skip bypass, `Step X of 5` progress bar, official direct sign-in / Google SSO launch links, and step-by-step API credential guides (`POST /api/onboarding/complete`).
+- Added encrypted `HttpOnly` `domyn_vault` (`AES-256-GCM`) server-side credential persistence (`src/lib/auth/vault-cookie.ts`) so sessions survive serverless cold starts without repeated re-logins.
+- Moved infrastructure overview cards, connected accounts summary, expiring domains, and recent activities into `/settings` (`Account, Infrastructure Overview & Settings`), removed `Overview` from primary navigation, and redirected `/` to `/domains` once onboarded.
+- Added adaptive monochrome/blue `<DomynLogo />`, adaptive light/dark SVG favicon (`src/app/icon.svg`), updated document title (`Domyn — Autonomous Domain Control Plane`), and standardized default organization naming (`Primary Workspace`).
+
 ## [1.1.0] — 2026-11-29
 
 ### Changed

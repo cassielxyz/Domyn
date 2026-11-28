@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { connectAllProvidersViaWizard } from "./helpers/onboard";
 
 test.describe("Phase 2 — Provider Connections UI", () => {
   test("connects, verifies, reconnects, and disconnects providers across responsive viewports without exposing secrets", async ({
@@ -9,32 +10,31 @@ test.describe("Phase 2 — Provider Connections UI", () => {
       if (msg.type() === "error") consoleErrors.push(msg.text());
     });
 
-    // Navigate directly to /providers (passwordless workspace session)
-    await page.goto("/providers");
+    // Complete mandatory 5-step onboarding first
+    await connectAllProvidersViaWizard(page);
+
+    // Navigate to /providers
+    await page.getByRole("link", { name: "Providers" }).first().click();
+    await expect(page).toHaveURL("/providers");
     await expect(
       page.getByRole("heading", { name: "Provider Connections" }),
     ).toBeVisible();
 
-    // Connect Cloudflare
+    // Verify masked credentials and zero plaintext secret exposure
+    await expect(page.getByText("cf_••••4444")).toBeVisible({ timeout: 15000 });
+    await expect(page.getByText("gd_••••1111")).toBeVisible();
+    await expect(page.getByText("cf_tok_onboard_4444")).toHaveCount(0);
+
+    // Reconnect Cloudflare with a new secret token and verify masking
     const secretToken = "cf_live_playwright_secret_token_4421";
-    await page.getByRole("button", { name: "Connect Cloudflare" }).click();
+    await page.getByRole("button", { name: "Reconnect" }).nth(3).click();
     await page.getByLabel("Scoped API Token").fill(secretToken);
     await page
       .getByRole("dialog")
-      .getByRole("button", { name: "Connect Cloudflare" })
+      .getByRole("button", { name: /Verify & Update/i })
       .click();
-
     await expect(page.getByText("cf_••••4421")).toBeVisible({ timeout: 15000 });
     await expect(page.getByText(secretToken)).toHaveCount(0);
-
-    // Connect GoDaddy
-    await page.getByRole("button", { name: "Connect GoDaddy" }).click();
-    await page.getByLabel("Personal Access Token").fill("gd_pat_mock_token_8831");
-    await page
-      .getByRole("dialog")
-      .getByRole("button", { name: "Connect GoDaddy" })
-      .click();
-    await expect(page.getByText("gd_••••8831")).toBeVisible({ timeout: 15000 });
 
     // Verify Cloudflare connection
     await page.getByRole("button", { name: "Verify" }).first().click();

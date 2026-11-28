@@ -7,7 +7,6 @@ import {
   ActivityIcon,
   FileClockIcon,
   GlobeIcon,
-  LayoutDashboardIcon,
   LayersIcon,
   MenuIcon,
   PanelLeftCloseIcon,
@@ -16,6 +15,7 @@ import {
   SettingsIcon,
 } from "lucide-react";
 import type { AuthenticatedContext } from "@/lib/auth/session";
+import { DomynLogo } from "@/components/shared/domyn-logo";
 import { cn } from "@/lib/utils";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
@@ -48,13 +48,12 @@ interface NavItem {
 }
 
 const NAV_ITEMS: NavItem[] = [
-  { href: "/", label: "Overview", icon: LayoutDashboardIcon, mobilePrimary: true },
   { href: "/domains", label: "Domains", icon: GlobeIcon, mobilePrimary: true },
   { href: "/subdomains", label: "Subdomains", icon: LayersIcon, mobilePrimary: true },
   { href: "/providers", label: "Providers", icon: PlugIcon, mobilePrimary: true },
   { href: "/automation", label: "Automation", icon: ActivityIcon },
   { href: "/audit", label: "Audit Log", icon: FileClockIcon },
-  { href: "/settings", label: "Settings", icon: SettingsIcon },
+  { href: "/settings", label: "Account & Settings", icon: SettingsIcon, mobilePrimary: true },
 ];
 
 function getInitials(name: string): string {
@@ -95,15 +94,10 @@ export function AppShell({
       >
         <div className="flex h-14 items-center justify-between border-b border-border px-3">
           <Link
-            href="/"
+            href="/domains"
             className="flex min-w-0 items-center gap-2 rounded-md px-1 py-1 text-foreground"
           >
-            <GlobeIcon aria-hidden="true" className="size-5 shrink-0 text-primary" />
-            {!collapsed ? (
-              <span className="truncate text-sm font-semibold tracking-tight">
-                Domyn
-              </span>
-            ) : null}
+            <DomynLogo size="sm" showWordmark={!collapsed} />
           </Link>
           <Button
             type="button"
@@ -203,8 +197,7 @@ export function AppShell({
               <SheetContent side="left" className="w-72 p-0">
                 <SheetHeader className="border-b border-border px-4 py-3.5 text-left">
                   <SheetTitle className="flex items-center gap-2 text-base">
-                    <GlobeIcon aria-hidden="true" className="size-4 text-primary" />
-                    <span>Domyn</span>
+                    <DomynLogo size="sm" />
                   </SheetTitle>
                   <SheetDescription className="sr-only">
                     Workspace navigation menu
@@ -241,9 +234,8 @@ export function AppShell({
               </SheetContent>
             </Sheet>
 
-            <Link href="/" className="flex items-center gap-2 lg:hidden">
-              <GlobeIcon aria-hidden="true" className="size-4 text-primary" />
-              <span className="text-sm font-semibold tracking-tight">Domyn</span>
+            <Link href="/domains" className="flex items-center gap-2 lg:hidden">
+              <DomynLogo size="sm" />
             </Link>
 
             <div className="hidden items-center gap-2 lg:flex">
