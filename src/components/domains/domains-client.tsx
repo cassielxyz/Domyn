@@ -4,6 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
+  AlertTriangleIcon,
   GlobeIcon,
   LayersIcon,
   PlusIcon,
@@ -17,6 +18,7 @@ import { toast } from "sonner";
 import { PROVIDER_CATALOG } from "@/lib/providers/metadata";
 import type { DomainListItem } from "@/lib/sync/discovery";
 import { StatusBadge, statusToneFromValue } from "@/components/shared/status-badge";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -99,22 +101,32 @@ function humanizeStatus(status: string): string {
 }
 
 export function DomainsClient({
+  workspaceId = "default",
   initialDomains,
   initialFilters,
   initialSelectedDomainId,
+  initialSyncErrors = [],
+  hasConnectedProviders = false,
   canSync,
   canRunAutomation,
   canApproveNameservers,
 }: {
+  workspaceId?: string;
   initialDomains: DomainListItem[];
   initialFilters: DomainFiltersState;
   initialSelectedDomainId: string | null;
+  initialSyncErrors?: Array<{ provider: string; message: string }>;
+  hasConnectedProviders?: boolean;
   canSync: boolean;
   canRunAutomation: boolean;
   canApproveNameservers: boolean;
 }) {
   const router = useRouter();
   const [domains, setDomains] = React.useState<DomainListItem[]>(initialDomains);
+  const [syncErrors, setSyncErrors] =
+    React.useState<Array<{ provider: string; message: string }>>(
+      initialSyncErrors,
+    );
   const [searchText, setSearchText] = React.useState(initialFilters.q);
   const [registrar, setRegistrar] = React.useState(initialFilters.registrar);
   const [status, setStatus] = React.useState(initialFilters.status);
@@ -134,6 +146,7 @@ export function DomainsClient({
   const [manualRegistrarHint, setManualRegistrarHint] = React.useState("auto");
   const [manualError, setManualError] = React.useState<string | null>(null);
   const [isAdding, setIsAdding] = React.useState(false);
+  const autoSyncedRef = React.useRef(false);
 
   const fetchFilteredDomains = React.useCallback(
     async (next: DomainFiltersState) => {
@@ -181,37 +194,114 @@ export function DomainsClient({
     return () => window.clearTimeout(timer);
   }, [searchText, registrar, status, sort, fetchFilteredDomains]);
 
-  async function handleSyncProviders() {
-    setIsSyncing(true);
+  const hasFilters =
+    searchText.trim().length > 0 || registrar !== "all" || status !== "all";
+
+  const handleSyncProviders = React.useCallback(
+    async (opts?: { silent?: boolean }) => {
+      setIsSyncing(true);
+      try {
+        const res = await fetch("/api/domains/sync", {
+          method: "POST",
+          signal: AbortSignal.timeout(12_000),
+        });
+        const data = (await res.json().catch(() => ({}))) as {
+          syncedConnections?: number;
+          discoveredDomains?: number;
+          domains?: DomainListItem[];
+          errors?: Array<{ provider: string; message: string }>;
+          error?: string;
+        };
+        if (!res.ok) {
+          if (!opts?.silent) {
+            toast.error(data.error ?? "Provider sync failed.");
+          }
+          return;
+        }
+
+        const nextErrors = data.errors ?? [];
+        setSyncErrors(nextErrors);
+
+        if (Array.isArray(data.domains) && !hasFilters) {
+          setDomains(data.domains);
+        } else {
+          await fetchFilteredDomains({ q: searchText, registrar, status, sort });
+        }
+
+        if (!opts?.silent) {
+          if (nextErrors.length > 0) {
+            toast.warning(
+              `Synced ${data.discoveredDomains ?? 0} domain(s) with ${nextErrors.length} provider warning(s).`,
+            );
+          } else {
+            toast.success(
+              `Synced ${data.discoveredDomains ?? 0} domain(s) across ${data.syncedConnections ?? 0} provider(s).`,
+            );
+          }
+        }
+      } catch (err) {
+        const msg =
+          err instanceof Error && err.name === "TimeoutError"
+            ? "Sync timed out waiting for a provider API."
+            : "Provider sync could not complete.";
+        setSyncErrors([{ provider: "sync", message: msg }]);
+        if (!opts?.silent) {
+          toast.error(msg);
+        }
+      } finally {
+        setIsSyncing(false);
+      }
+    },
+    [fetchFilteredDomains, hasFilters, registrar, searchText, sort, status],
+  );
+
+  // Automatically sync domains when the dashboard is opened in a session or when local cache is empty
+  React.useEffect(() => {
+    if (!canSync || !hasConnectedProviders || autoSyncedRef.current) return;
+    autoSyncedRef.current = true;
     try {
-      const res = await fetch("/api/domains/sync", { method: "POST" });
-      const data = (await res.json().catch(() => ({}))) as {
-        syncedConnections?: number;
-        discoveredDomains?: number;
-        errors?: Array<{ provider: string; message: string }>;
-        error?: string;
-      };
-      if (!res.ok) {
-        toast.error(data.error ?? "Provider sync failed.");
-        return;
-      }
-
-      if (data.errors && data.errors.length > 0) {
-        toast.warning(
-          `Synced ${data.discoveredDomains ?? 0} domain(s) with ${data.errors.length} provider warning(s).`,
-        );
-      } else {
-        toast.success(
-          `Synced ${data.discoveredDomains ?? 0} domain(s) across ${data.syncedConnections ?? 0} provider(s).`,
-        );
-      }
-
-      await fetchFilteredDomains({ q: searchText, registrar, status, sort });
-      router.refresh();
-    } finally {
-      setIsSyncing(false);
+      const cacheKey = `dymn_auto_sync_${workspaceId}`;
+      const prevTs = Number(window.sessionStorage.getItem(cacheKey) ?? "0");
+      const shouldSync =
+        initialDomains.length === 0 || Date.now() - prevTs > 60_000;
+      if (!shouldSync) return;
+      window.sessionStorage.setItem(cacheKey, String(Date.now()));
+    } catch {
+      // sessionStorage unavailable -> sync once
     }
-  }
+
+    let cancelled = false;
+    void (async () => {
+      try {
+        const res = await fetch("/api/domains/sync", {
+          method: "POST",
+          signal: AbortSignal.timeout(12_000),
+        });
+        if (!res.ok || cancelled) return;
+        const data = (await res.json().catch(() => ({}))) as {
+          domains?: DomainListItem[];
+          errors?: Array<{ provider: string; message: string }>;
+        };
+        if (cancelled) return;
+        setSyncErrors(data.errors ?? []);
+        if (Array.isArray(data.domains) && !hasFilters) {
+          setDomains(data.domains);
+        }
+      } catch {
+        // Silent background refresh on mount; manual Sync button reports interactive errors
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    canSync,
+    hasConnectedProviders,
+    hasFilters,
+    initialDomains.length,
+    workspaceId,
+  ]);
 
   async function handleBulkProtectSelected() {
     if (selectedIds.size === 0) return;
@@ -302,8 +392,6 @@ export function DomainsClient({
   }
 
   const allSelected = domains.length > 0 && selectedIds.size === domains.length;
-  const hasFilters =
-    searchText.trim().length > 0 || registrar !== "all" || status !== "all";
 
   return (
     <div className="flex flex-col gap-6">
@@ -359,6 +447,29 @@ export function DomainsClient({
           ) : null}
         </div>
       </div>
+
+      {/* Provider Sync Diagnostic Warnings */}
+      {syncErrors.length > 0 ? (
+        <Alert>
+          <AlertTriangleIcon className="size-4" />
+          <AlertTitle>Some providers reported sync warnings</AlertTitle>
+          <AlertDescription className="flex flex-col gap-2 text-xs">
+            <ul className="flex flex-col gap-1">
+              {syncErrors.map((err, idx) => (
+                <li key={`${err.provider}-${idx}`}>
+                  <span className="font-medium capitalize">{err.provider}:</span>{" "}
+                  {err.message}
+                </li>
+              ))}
+            </ul>
+            <div>
+              <Button asChild size="xs" variant="outline">
+                <Link href="/providers">Review Provider Connections</Link>
+              </Button>
+            </div>
+          </AlertDescription>
+        </Alert>
+      ) : null}
 
       {/* Filter & Sort Controls */}
       <Card className="border-border bg-card shadow-none">

@@ -1,10 +1,16 @@
 import { getAuthenticatedContext } from "@/lib/auth/session";
 import { hasWorkspacePermission } from "@/lib/auth/rbac";
-import { listWorkspaceDomains } from "@/lib/sync/discovery";
+import { listWorkspaceConnections } from "@/lib/providers/connections";
+import {
+  listWorkspaceDomains,
+  syncWorkspaceInfrastructure,
+} from "@/lib/sync/discovery";
 import {
   DomainsClient,
   type DomainFiltersState,
 } from "@/components/domains/domains-client";
+
+export const dynamic = "force-dynamic";
 
 export default async function DomainsPage({
   searchParams,
@@ -25,12 +31,50 @@ export default async function DomainsPage({
       : "fqdn";
   const selectedDomainId = typeof sp.domain === "string" ? sp.domain : null;
 
-  const initialDomains = await listWorkspaceDomains(ctx.workspace.id, {
-    q: q || undefined,
-    registrar: registrar !== "all" ? registrar : undefined,
-    status: status !== "all" ? status : undefined,
-    sort,
-  });
+  const [connections, existingDomains] = await Promise.all([
+    listWorkspaceConnections(ctx.workspace.id),
+    listWorkspaceDomains(ctx.workspace.id, {
+      q: q || undefined,
+      registrar: registrar !== "all" ? registrar : undefined,
+      status: status !== "all" ? status : undefined,
+      sort,
+    }),
+  ]);
+  const hasConnectedProviders = connections.some(
+    (c) => c.status !== "disconnected",
+  );
+
+  let initialDomains = existingDomains;
+  let initialSyncErrors: Array<{ provider: string; message: string }> = [];
+
+  if (
+    existingDomains.length === 0 &&
+    hasConnectedProviders &&
+    !q &&
+    registrar === "all" &&
+    status === "all"
+  ) {
+    try {
+      const synced = await syncWorkspaceInfrastructure({
+        workspaceId: ctx.workspace.id,
+        actorUserId: ctx.user.id,
+        ipAddress: ctx.ipAddress,
+        userAgent: ctx.userAgent,
+      });
+      initialSyncErrors = synced.errors;
+      initialDomains = await listWorkspaceDomains(ctx.workspace.id, { sort });
+    } catch (err) {
+      initialSyncErrors = [
+        {
+          provider: "sync",
+          message:
+            err instanceof Error
+              ? err.message
+              : "Automatic initial provider sync failed.",
+        },
+      ];
+    }
+  }
 
   const canSync = hasWorkspacePermission(ctx.role, "domain:sync");
   const canRunAutomation = hasWorkspacePermission(ctx.role, "automation:run");
@@ -41,9 +85,12 @@ export default async function DomainsPage({
 
   return (
     <DomainsClient
+      workspaceId={ctx.workspace.id}
       initialDomains={initialDomains}
       initialFilters={{ q, registrar, status, sort }}
       initialSelectedDomainId={selectedDomainId}
+      initialSyncErrors={initialSyncErrors}
+      hasConnectedProviders={hasConnectedProviders}
       canSync={canSync}
       canRunAutomation={canRunAutomation}
       canApproveNameservers={canApproveNameservers}

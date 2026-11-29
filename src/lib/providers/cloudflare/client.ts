@@ -146,6 +146,8 @@ export async function listCloudflareZones(
       url: `${CF_BASE}/zones?per_page=50&page=${page}`,
       method: "GET",
       headers: buildHeaders(creds),
+      timeoutMs: 6000,
+      maxRetries: 1,
     });
     const parsed = parseCfResponse<
       Array<{
@@ -178,6 +180,34 @@ export async function listCloudflareZones(
   }
 
   return out;
+}
+
+export async function listCloudflareRegistrarDomains(
+  creds: CloudflareAuth,
+  accountId: string,
+): Promise<Array<{ fqdn: string; expiresAt: Date | null; autoRenew: boolean | null }>> {
+  const res = await providerFetch({
+    provider: "cloudflare",
+    url: `${CF_BASE}/accounts/${encodeURIComponent(accountId)}/registrar/domains`,
+    method: "GET",
+    headers: buildHeaders(creds),
+    timeoutMs: 6000,
+    maxRetries: 1,
+  });
+  const parsed = parseCfResponse<
+    Array<{
+      name?: string;
+      expires_at?: string;
+      auto_renew?: boolean;
+    }>
+  >(res.text);
+  return (parsed.result ?? [])
+    .filter((d) => Boolean(d.name))
+    .map((d) => ({
+      fqdn: normalizeDomainFqdn(d.name!),
+      expiresAt: d.expires_at ? new Date(d.expires_at) : null,
+      autoRenew: typeof d.auto_renew === "boolean" ? d.auto_renew : null,
+    }));
 }
 
 export async function findOrCreateCloudflareZone(
@@ -264,6 +294,8 @@ export async function listCloudflareDnsRecords(
       url: `${CF_BASE}/zones/${encodeURIComponent(zoneId)}/dns_records?per_page=100&page=${page}`,
       method: "GET",
       headers: buildHeaders(creds),
+      timeoutMs: 6000,
+      maxRetries: 1,
     });
     const parsed = parseCfResponse<
       Array<{

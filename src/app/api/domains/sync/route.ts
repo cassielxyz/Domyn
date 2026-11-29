@@ -1,6 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { handleApiError, requireWorkspaceRole } from "@/lib/auth/session";
-import { syncWorkspaceInfrastructure } from "@/lib/sync/discovery";
+import {
+  listWorkspaceDomains,
+  syncWorkspaceInfrastructure,
+} from "@/lib/sync/discovery";
 
 export async function POST(request: NextRequest) {
   try {
@@ -11,7 +14,11 @@ export async function POST(request: NextRequest) {
       ipAddress: ctx.ipAddress,
       userAgent: ctx.userAgent,
     });
-    return NextResponse.json(result);
+    const domains = await listWorkspaceDomains(ctx.workspace.id);
+    return NextResponse.json({
+      ...result,
+      domains,
+    });
   } catch (error) {
     return handleApiError(error);
   }

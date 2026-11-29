@@ -33,6 +33,7 @@ import {
   findOrCreateCloudflareZone,
   getCloudflareDnssecStatus,
   listCloudflareDnsRecords,
+  listCloudflareRegistrarDomains,
   listCloudflareZones,
   triggerAndReviewCloudflareScan,
   upsertCloudflareDnsRecord,
@@ -42,6 +43,7 @@ import {
   addDomainToVercelProject,
   getVercelDomainConfig,
   getVercelProjectDomain,
+  listVercelAccountDomains,
   listVercelProjectDomains,
   listVercelProjects,
   listVercelTeams,
@@ -456,6 +458,17 @@ export async function inspectCloudflareDnssec(
   return getCloudflareDnssecStatus(creds, zoneId);
 }
 
+export async function fetchCloudflareRegistrarDomains(
+  _workspaceId: string,
+  creds: Extract<ProviderCredentialPayload, { provider: "cloudflare" }>,
+  accountId: string,
+): Promise<Array<{ fqdn: string; expiresAt: Date | null; autoRenew: boolean | null }>> {
+  if (isMockProviderMode()) {
+    return [];
+  }
+  return listCloudflareRegistrarDomains(creds, accountId).catch(() => []);
+}
+
 export async function fetchVercelTeams(
   workspaceId: string,
   creds: Extract<ProviderCredentialPayload, { provider: "vercel" }>,
@@ -477,6 +490,17 @@ export async function fetchVercelProjects(
     );
   }
   return listVercelProjects(creds, teamId);
+}
+
+export async function fetchVercelAccountDomains(
+  _workspaceId: string,
+  creds: Extract<ProviderCredentialPayload, { provider: "vercel" }>,
+  teamId?: string | null,
+): Promise<Array<{ name: string; expiresAt: Date | null }>> {
+  if (isMockProviderMode()) {
+    return [];
+  }
+  return listVercelAccountDomains(creds, teamId).catch(() => []);
 }
 
 export async function fetchVercelProjectDomains(

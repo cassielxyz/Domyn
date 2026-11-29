@@ -5,6 +5,18 @@
 
 ---
 
+## Checkpoint 13 — Auto-Sync on Website Open, Serverless Cold-Start Recovery & Expanded Live Discovery
+
+**Completed At:** 2026-11-30  
+**Status:** Complete & Verified
+
+- **Automatic Sync on Open & Cold Starts:** Added automatic SSR provider discovery when `DomainsPage`, `SettingsPage`, or `GET /api/domains` encounters `0` local domains on an active workspace (such as Vercel serverless cold starts with `domyn_vault`), plus an automatic non-blocking background `/api/domains/sync` refresh on initial session load inside `DomainsClient`.
+- **Serverless Multi-Instance Consistency & Sync Diagnostics:** `POST /api/domains/sync` now returns the full `domains` array directly so the UI never reads stale data from a different serverless instance, adds a `12s` timeout guard so syncing never hangs indefinitely, and renders explicit per-provider sync warnings cleanly.
+- **Expanded & Faster Live Discovery:** Parallelized Vercel project/config lookups and Cloudflare zone-record lookups via bounded concurrency (`mapWithConcurrency`), added Vercel account domains (`/v5/domains`) and Cloudflare Registrar domains (`/accounts/:id/registrar/domains`), and removed restrictive GoDaddy `statuses` query filters while adding `includes=nameServers`.
+- **Verification:** `pnpm typecheck` (`0` errors), `pnpm lint` (`0` errors, `1` warning), `pnpm test` (13 files, 34 tests), and `pnpm test:e2e` (8 specs).
+
+---
+
 ## Checkpoint 12 — 1-Click Auto-Protect, Auto-Linked Registrars, NS Copy & Registrar Direct Portal Links
 
 **Completed At:** 2026-11-30  

@@ -91,6 +91,8 @@ export async function listVercelTeams(creds: VercelAuth): Promise<VercelTeamInfo
     url: `${VERCEL_BASE}/v2/teams?limit=100`,
     method: "GET",
     headers: buildHeaders(creds),
+    timeoutMs: 6000,
+    maxRetries: 1,
   });
   const parsed = JSON.parse(res.text) as {
     teams?: Array<{ id: string; slug: string; name: string }>;
@@ -99,6 +101,27 @@ export async function listVercelTeams(creds: VercelAuth): Promise<VercelTeamInfo
     vercelTeamId: t.id,
     slug: t.slug,
     name: t.name,
+  }));
+}
+
+export async function listVercelAccountDomains(
+  creds: VercelAuth,
+  teamId?: string | null,
+): Promise<Array<{ name: string; expiresAt: Date | null }>> {
+  const res = await providerFetch({
+    provider: "vercel",
+    url: withTeam("/v5/domains?limit=100", teamId),
+    method: "GET",
+    headers: buildHeaders(creds),
+    timeoutMs: 6000,
+    maxRetries: 1,
+  });
+  const parsed = JSON.parse(res.text) as {
+    domains?: Array<{ name: string; expiresAt?: number | null }>;
+  };
+  return (parsed.domains ?? []).map((d) => ({
+    name: normalizeDomainFqdn(d.name),
+    expiresAt: typeof d.expiresAt === "number" ? new Date(d.expiresAt) : null,
   }));
 }
 
@@ -111,6 +134,8 @@ export async function listVercelProjects(
     url: withTeam("/v9/projects?limit=100", teamId),
     method: "GET",
     headers: buildHeaders(creds),
+    timeoutMs: 6000,
+    maxRetries: 1,
   });
   const parsed = JSON.parse(res.text) as {
     projects?: Array<{
@@ -139,6 +164,8 @@ export async function listVercelProjectDomains(
     url: withTeam(`/v9/projects/${encodeURIComponent(projectId)}/domains`, teamId),
     method: "GET",
     headers: buildHeaders(creds),
+    timeoutMs: 6000,
+    maxRetries: 1,
   });
   const parsed = JSON.parse(res.text) as {
     domains?: VercelDomainAttachment[];
@@ -225,6 +252,8 @@ export async function getVercelDomainConfig(
     url: withTeam(`/v6/domains/${encodeURIComponent(fqdn)}/config`, teamId),
     method: "GET",
     headers: buildHeaders(creds),
+    timeoutMs: 6000,
+    maxRetries: 1,
   });
   return JSON.parse(res.text) as VercelDomainConfig;
 }

@@ -110,7 +110,7 @@ export async function listGoDaddyDomains(
   let marker: string | undefined;
 
   for (let page = 0; page < 20; page++) {
-    const qs = new URLSearchParams({ limit: "100", statuses: "ACTIVE,PENDING_TRANSFER" });
+    const qs = new URLSearchParams({ limit: "100", includes: "nameServers" });
     if (marker) qs.set("marker", marker);
 
     const res = await providerFetch({
@@ -118,6 +118,8 @@ export async function listGoDaddyDomains(
       url: `${getBaseUrl(creds.environment)}/v1/domains?${qs.toString()}`,
       method: "GET",
       headers: buildHeaders(creds),
+      timeoutMs: 6000,
+      maxRetries: 1,
     });
 
     const items = JSON.parse(res.text) as Array<{
@@ -132,25 +134,36 @@ export async function listGoDaddyDomains(
     }>;
     if (!Array.isArray(items) || items.length === 0) break;
 
-    for (const item of items) {
-      const fqdn = normalizeDomainFqdn(item.domain);
-      let nameservers = (item.nameServers ?? []).map((ns) => ns.toLowerCase());
-      if (nameservers.length === 0) {
-        const detail = await getGoDaddyDomainDetail(creds, fqdn);
-        nameservers = detail.nameservers;
+    const batchResults = await Promise.allSettled(
+      items.map(async (item) => {
+        const fqdn = normalizeDomainFqdn(item.domain);
+        let nameservers = (item.nameServers ?? []).map((ns) => ns.toLowerCase());
+        if (nameservers.length === 0) {
+          const detail = await getGoDaddyDomainDetail(creds, fqdn).catch(() => ({
+            nameservers: [] as string[],
+            status: (item.status ?? "ACTIVE").toLowerCase(),
+          }));
+          nameservers = detail.nameservers;
+        }
+        return {
+          fqdn,
+          externalDomainId: item.domainId !== undefined ? String(item.domainId) : fqdn,
+          status: (item.status ?? "ACTIVE").toLowerCase(),
+          expiresAt: item.expires ? new Date(item.expires) : null,
+          autoRenew: typeof item.renewAuto === "boolean" ? item.renewAuto : null,
+          transferLocked: typeof item.locked === "boolean" ? item.locked : null,
+          privacyEnabled: typeof item.privacy === "boolean" ? item.privacy : null,
+          nameservers,
+          dnssecEnabled: null,
+          usesRegistrarDns: nameservers.some((ns) => ns.includes("domaincontrol.com")),
+        } satisfies DiscoveredRegistrarDomain;
+      }),
+    );
+
+    for (const r of batchResults) {
+      if (r.status === "fulfilled") {
+        results.push(r.value);
       }
-      results.push({
-        fqdn,
-        externalDomainId: item.domainId !== undefined ? String(item.domainId) : fqdn,
-        status: (item.status ?? "ACTIVE").toLowerCase(),
-        expiresAt: item.expires ? new Date(item.expires) : null,
-        autoRenew: typeof item.renewAuto === "boolean" ? item.renewAuto : null,
-        transferLocked: typeof item.locked === "boolean" ? item.locked : null,
-        privacyEnabled: typeof item.privacy === "boolean" ? item.privacy : null,
-        nameservers,
-        dnssecEnabled: null,
-        usesRegistrarDns: nameservers.some((ns) => ns.includes("domaincontrol.com")),
-      });
     }
 
     if (items.length < 100) break;

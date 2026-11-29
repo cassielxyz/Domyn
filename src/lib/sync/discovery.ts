@@ -18,9 +18,11 @@ import {
 import { recordAuditEvent } from "@/lib/automation/audit";
 import {
   fetchCloudflareRecords,
+  fetchCloudflareRegistrarDomains,
   fetchCloudflareZones,
   fetchRegistrarDnsRecords,
   fetchRegistrarDomains,
+  fetchVercelAccountDomains,
   fetchVercelDomainDnsConfig,
   fetchVercelProjectDomains,
   fetchVercelProjects,
@@ -270,6 +272,26 @@ async function replaceSyncedDnsRecords(options: {
   );
 }
 
+async function mapWithConcurrency<T, R>(
+  items: readonly T[],
+  concurrency: number,
+  worker: (item: T) => Promise<R>,
+): Promise<R[]> {
+  const results = new Array<R>(items.length);
+  let nextIdx = 0;
+
+  async function runWorker() {
+    while (nextIdx < items.length) {
+      const idx = nextIdx++;
+      results[idx] = await worker(items[idx]!);
+    }
+  }
+
+  const count = Math.min(concurrency, Math.max(items.length, 1));
+  await Promise.all(Array.from({ length: count }, () => runWorker()));
+  return results;
+}
+
 export async function syncWorkspaceInfrastructure(options: {
   workspaceId: string;
   actorUserId: string;
@@ -415,7 +437,16 @@ export async function syncWorkspaceInfrastructure(options: {
       if (credentials.provider !== "cloudflare") continue;
 
       const zones = await fetchCloudflareZones(options.workspaceId, credentials);
-      for (const z of zones) {
+      const zoneRecordsList = await mapWithConcurrency(zones, 6, async (z) => ({
+        zone: z,
+        records: await fetchCloudflareRecords(
+          options.workspaceId,
+          credentials,
+          z.cfZoneId,
+        ).catch(() => [] as DiscoveredDnsRecord[]),
+      }));
+
+      for (const { zone: z, records: cfRecords } of zoneRecordsList) {
         const canonical = await upsertCanonicalDomain(options.workspaceId, z.name);
         touchedDomainIds.add(canonical.id);
 
@@ -488,11 +519,6 @@ export async function syncWorkspaceInfrastructure(options: {
             },
           });
 
-        const cfRecords = await fetchCloudflareRecords(
-          options.workspaceId,
-          credentials,
-          z.cfZoneId,
-        );
         await replaceSyncedDnsRecords({
           workspaceId: options.workspaceId,
           domainId: canonical.id,
@@ -511,6 +537,30 @@ export async function syncWorkspaceInfrastructure(options: {
             updatedAt: new Date(),
           })
           .where(eq(domains.id, canonical.id));
+      }
+
+      // Also discover any Cloudflare Registrar domains that may not have an active zone yet
+      const cfAccountId =
+        conn.externalAccountId || credentials.accountId || zones[0]?.cfAccountId;
+      if (cfAccountId) {
+        const cfRegDomains = await fetchCloudflareRegistrarDomains(
+          options.workspaceId,
+          credentials,
+          cfAccountId,
+        );
+        for (const regDom of cfRegDomains) {
+          const canonical = await upsertCanonicalDomain(options.workspaceId, regDom.fqdn);
+          touchedDomainIds.add(canonical.id);
+          await db
+            .update(domains)
+            .set({
+              expiresAt: regDom.expiresAt ?? canonical.expiresAt,
+              autoRenew: regDom.autoRenew ?? canonical.autoRenew,
+              lastSyncedAt: new Date(),
+              updatedAt: new Date(),
+            })
+            .where(eq(domains.id, canonical.id));
+        }
       }
 
       await db
@@ -562,12 +612,77 @@ export async function syncWorkspaceInfrastructure(options: {
       ];
 
       for (const scope of scopes) {
-        const projects = await fetchVercelProjects(
-          options.workspaceId,
-          credentials,
-          scope.teamId,
+        const [projects, accountDomains] = await Promise.all([
+          fetchVercelProjects(options.workspaceId, credentials, scope.teamId),
+          fetchVercelAccountDomains(options.workspaceId, credentials, scope.teamId),
+        ]);
+
+        for (const accDom of accountDomains) {
+          const canonical = await upsertCanonicalDomain(options.workspaceId, accDom.name);
+          touchedDomainIds.add(canonical.id);
+          if (accDom.expiresAt && !canonical.expiresAt) {
+            await db
+              .update(domains)
+              .set({ expiresAt: accDom.expiresAt, updatedAt: new Date() })
+              .where(eq(domains.id, canonical.id));
+          }
+          await db
+            .insert(domainOwnershipLinks)
+            .values({
+              workspaceId: options.workspaceId,
+              domainId: canonical.id,
+              connectionId: conn.id,
+              role: "deployment_target",
+              externalRef: accDom.name,
+            })
+            .onConflictDoUpdate({
+              target: [
+                domainOwnershipLinks.domainId,
+                domainOwnershipLinks.connectionId,
+                domainOwnershipLinks.role,
+              ],
+              set: { externalRef: accDom.name, lastSeenAt: new Date() },
+            });
+        }
+
+        const projectAttachments = await mapWithConcurrency(
+          projects,
+          6,
+          async (p) => ({
+            project: p,
+            attached: await fetchVercelProjectDomains(
+              options.workspaceId,
+              credentials,
+              p.externalProjectId,
+              scope.teamId,
+            ).catch(() => []),
+          }),
         );
-        for (const p of projects) {
+
+        const uniqueHostnames = Array.from(
+          new Set(
+            projectAttachments.flatMap(({ attached }) =>
+              attached.map((a) => normalizeDomainFqdn(a.name)),
+            ),
+          ),
+        );
+        const cfgEntries = await mapWithConcurrency(
+          uniqueHostnames,
+          6,
+          async (host) =>
+            [
+              host,
+              await fetchVercelDomainDnsConfig(
+                options.workspaceId,
+                credentials,
+                host,
+                scope.teamId,
+              ).catch(() => null),
+            ] as const,
+        );
+        const cfgByHost = new Map(cfgEntries);
+
+        for (const { project: p, attached } of projectAttachments) {
           const [projRow] = await db
             .insert(vercelProjects)
             .values({
@@ -596,13 +711,6 @@ export async function syncWorkspaceInfrastructure(options: {
 
           if (!projRow) continue;
 
-          const attached = await fetchVercelProjectDomains(
-            options.workspaceId,
-            credentials,
-            p.externalProjectId,
-            scope.teamId,
-          ).catch(() => []);
-
           for (const att of attached) {
             const apex = normalizeDomainFqdn(att.apexName || deriveApexFromHost(att.name));
             const canonical = await upsertCanonicalDomain(options.workspaceId, apex);
@@ -626,12 +734,7 @@ export async function syncWorkspaceInfrastructure(options: {
                 set: { externalRef: att.name, lastSeenAt: new Date() },
               });
 
-            const cfg = await fetchVercelDomainDnsConfig(
-              options.workspaceId,
-              credentials,
-              att.name,
-              scope.teamId,
-            ).catch(() => null);
+            const cfg = cfgByHost.get(normalizeDomainFqdn(att.name)) ?? null;
 
             const isApexOrWww = att.name === apex || att.name === `www.${apex}`;
             if (isApexOrWww) {

@@ -4,6 +4,14 @@ All notable changes to **Domyn** will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.5.0] — 2026-11-30
+
+### Fixed & Added
+
+- Fixed `0 domains` after Vercel serverless cold starts and multi-instance `/api/domains/sync` splits by returning `{ domains }` directly from `POST /api/domains/sync` and auto-syncing on SSR (`DomainsPage`, `SettingsPage`, `GET /api/domains`) and first session mount in `DomainsClient`.
+- Expanded live domain discovery to include Vercel account domains (`/v5/domains`), Cloudflare Registrar domains (`/accounts/:id/registrar/domains`), and unfiltered GoDaddy domains (`includes=nameServers`) using bounded parallel requests (`timeoutMs: 6000`) to prevent serverless timeouts.
+- Added explicit per-provider sync warning banners inside `DomainsClient` with links to `/providers`.
+
 ## [1.4.0] — 2026-11-30
 
 ### Added & Improved
