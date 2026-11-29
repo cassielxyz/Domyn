@@ -5,6 +5,18 @@
 
 ---
 
+## Checkpoint 16 — Live Truth Sync, Cloudflare Activation Check, Deterministic Ordering & UI Auto-Polling
+
+**Completed At:** 2026-11-30  
+**Status:** Complete & Verified
+
+- **Consistent Live Data Across Refreshes:** Added `syncWorkspaceIfLiveStale` (`src/lib/sync/discovery.ts`) and `force-no-store` (`revalidate = 0`) across `DomainsPage` and `SettingsPage` so live Vercel refreshes always pull consistent real provider truth (`GoDaddy`, `Cloudflare`, `Vercel`) instead of returning inconsistent warm/cold `/tmp` container snapshots; applied deterministic priority ranking (`authoritative_dns > registrar > cloudflare_assigned`) and sorting for domain rows, NS badges, and project labels.
+- **Authoritative Live Verification & Zero Duplicate Logs:** Added Cloudflare's official `PUT /zones/:id/activation_check` trigger (`triggerCloudflareActivationCheck`), concurrent Google + Cloudflare DoH (`Answer` + `Authority`) + UDP NS lookups (`src/lib/dns/verifier.ts`), live `authoritative_dns` record updates, fresh live checks when re-opening pending protection jobs, and waiting-log deduplication (`appendOperationLog`).
+- **Real-Time UI Auto-Polling:** Added live 8s background polling inside `CloudflareProtectPanel` during `propagating`/`verifying` states and 12s background polling inside `DomainsClient` whenever any domain has pending NS/Cloudflare/SSL propagation.
+- **Verification:** `pnpm typecheck` (`0` errors), `pnpm lint` (`0` errors, `1` warning), `pnpm test` (14 files, 36 tests), and `pnpm test:e2e` (8 specs).
+
+---
+
 ## Checkpoint 15 — Serverless Vercel Project Recovery & Strict Owned-Domain Filtering
 
 **Completed At:** 2026-11-30  

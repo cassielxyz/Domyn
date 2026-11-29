@@ -1163,6 +1163,47 @@ export async function ensureWorkspaceDomainsHydrated(options: {
   await syncWorkspaceInfrastructure(options).catch(() => undefined);
 }
 
+/**
+ * Ensures serverless containers always reflect fresh live provider state when data is missing or stale (>15s).
+ */
+export async function syncWorkspaceIfLiveStale(options: {
+  workspaceId: string;
+  actorUserId: string;
+  ipAddress: string | null;
+  userAgent: string | null;
+  forceIfEmpty: boolean;
+}): Promise<Array<{ provider: string; message: string }>> {
+  const db = await getDb();
+  const conns = await db
+    .select({
+      status: providerConnections.status,
+      lastSyncedAt: providerConnections.lastSyncedAt,
+    })
+    .from(providerConnections)
+    .where(eq(providerConnections.workspaceId, options.workspaceId));
+
+  const activeConns = conns.filter((c) => c.status !== "disconnected");
+  if (activeConns.length === 0) return [];
+
+  const isLiveMode = process.env.DOMYN_PROVIDER_MODE === "live";
+  const nowMs = Date.now();
+  const staleLive =
+    isLiveMode &&
+    activeConns.some(
+      (c) => !c.lastSyncedAt || nowMs - c.lastSyncedAt.getTime() > 15_000,
+    );
+
+  if (!options.forceIfEmpty && !staleLive) return [];
+
+  const result = await syncWorkspaceInfrastructure({
+    workspaceId: options.workspaceId,
+    actorUserId: options.actorUserId,
+    ipAddress: options.ipAddress,
+    userAgent: options.userAgent,
+  });
+  return result.errors;
+}
+
 export async function deleteWorkspaceDomain(options: {
   workspaceId: string;
   domainId: string;
@@ -1242,10 +1283,18 @@ export async function listWorkspaceDomains(
       .where(eq(subdomains.workspaceId, workspaceId)),
   ]);
 
+  const NS_PRIORITY: Record<string, number> = {
+    authoritative_dns: 3,
+    registrar: 2,
+    cloudflare_assigned: 1,
+  };
+  const nsBestRank = new Map<string, number>();
   const nsMap = new Map<string, string[]>();
   for (const ns of nsRows) {
-    // Prefer cloudflare_assigned if authoritative, else registrar
-    if (!nsMap.has(ns.domainId) || ns.source === "registrar") {
+    const rank = NS_PRIORITY[ns.source] ?? 0;
+    const prevRank = nsBestRank.get(ns.domainId) ?? -1;
+    if (rank > prevRank && ns.nameserversJson.length > 0) {
+      nsBestRank.set(ns.domainId, rank);
       nsMap.set(ns.domainId, ns.nameserversJson);
     }
   }
@@ -1264,7 +1313,7 @@ export async function listWorkspaceDomains(
   const query = filters.q?.trim().toLowerCase() ?? "";
   return domRows
     .map((d): DomainListItem => {
-      const projects = Array.from(projectMap.get(d.id) ?? []);
+      const projects = Array.from(projectMap.get(d.id) ?? []).sort();
       return {
         id: d.id,
         fqdn: d.fqdn,

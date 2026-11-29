@@ -35,6 +35,7 @@ import {
   listCloudflareDnsRecords,
   listCloudflareRegistrarDomains,
   listCloudflareZones,
+  triggerCloudflareActivationCheck,
   triggerAndReviewCloudflareScan,
   upsertCloudflareDnsRecord,
   verifyCloudflareCredentials,
@@ -425,6 +426,15 @@ export async function refreshCloudflareZoneStatus(
   }
   const zones = await listCloudflareZones(creds);
   return zones.find((z) => z.name === fqdn) ?? null;
+}
+
+export async function requestCloudflareActivationCheck(
+  _workspaceId: string,
+  creds: Extract<ProviderCredentialPayload, { provider: "cloudflare" }>,
+  zoneId: string,
+): Promise<void> {
+  if (isMockProviderMode()) return;
+  await triggerCloudflareActivationCheck(creds, zoneId);
 }
 
 export async function applyCloudflareSsl(

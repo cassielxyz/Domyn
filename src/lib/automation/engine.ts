@@ -114,6 +114,26 @@ export async function appendOperationLog(input: {
   durationMs?: number | null;
 }): Promise<void> {
   const db = await getDb();
+
+  if (input.status === "waiting") {
+    const [latest] = await db
+      .select()
+      .from(operationLogs)
+      .where(eq(operationLogs.jobId, input.jobId))
+      .orderBy(desc(operationLogs.createdAt))
+      .limit(1);
+
+    if (
+      latest &&
+      latest.status === "waiting" &&
+      latest.stepIndex === input.stepIndex &&
+      latest.stepName === input.stepName.slice(0, 120) &&
+      latest.message === input.message
+    ) {
+      return;
+    }
+  }
+
   await db.insert(operationLogs).values({
     workspaceId: input.workspaceId,
     jobId: input.jobId,

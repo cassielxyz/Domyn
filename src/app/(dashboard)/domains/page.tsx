@@ -3,7 +3,7 @@ import { hasWorkspacePermission } from "@/lib/auth/rbac";
 import { listWorkspaceConnections } from "@/lib/providers/connections";
 import {
   listWorkspaceDomains,
-  syncWorkspaceInfrastructure,
+  syncWorkspaceIfLiveStale,
 } from "@/lib/sync/discovery";
 import {
   DomainsClient,
@@ -11,6 +11,8 @@ import {
 } from "@/components/domains/domains-client";
 
 export const dynamic = "force-dynamic";
+export const fetchCache = "force-no-store";
+export const revalidate = 0;
 
 export default async function DomainsPage({
   searchParams,
@@ -48,21 +50,25 @@ export default async function DomainsPage({
   let initialSyncErrors: Array<{ provider: string; message: string }> = [];
 
   if (
-    existingDomains.length === 0 &&
     hasConnectedProviders &&
     !q &&
     registrar === "all" &&
     status === "all"
   ) {
     try {
-      const synced = await syncWorkspaceInfrastructure({
+      initialSyncErrors = await syncWorkspaceIfLiveStale({
         workspaceId: ctx.workspace.id,
         actorUserId: ctx.user.id,
         ipAddress: ctx.ipAddress,
         userAgent: ctx.userAgent,
+        forceIfEmpty: existingDomains.length === 0,
       });
-      initialSyncErrors = synced.errors;
-      initialDomains = await listWorkspaceDomains(ctx.workspace.id, { sort });
+      initialDomains = await listWorkspaceDomains(ctx.workspace.id, {
+        q: q || undefined,
+        registrar: registrar !== "all" ? registrar : undefined,
+        status: status !== "all" ? status : undefined,
+        sort,
+      });
     } catch (err) {
       initialSyncErrors = [
         {

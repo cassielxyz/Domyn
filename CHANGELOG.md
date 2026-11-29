@@ -4,6 +4,14 @@ All notable changes to **Domyn** will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.8.0] — 2026-11-30
+
+### Fixed & Improved
+
+- Added `syncWorkspaceIfLiveStale` and `force-no-store` SSR directives across `/domains` and `/settings` so live refreshes never display stale or inconsistent cross-Lambda snapshots, and standardized deterministic NS priority (`authoritative_dns > registrar > cloudflare_assigned`).
+- Added Cloudflare's `PUT /zones/:id/activation_check` API call, dual DoH (`dns.google` + `cloudflare-dns.com` `Answer`/`Authority`) NS lookup, live pending-job re-checks, and consecutive waiting-log deduplication.
+- Added automatic live polling every 8s inside `CloudflareProtectPanel` and every 12s inside `DomainsClient` while NS/Cloudflare/SSL propagation is pending.
+
 ## [1.7.0] — 2026-11-30
 
 ### Fixed & Improved

@@ -303,6 +303,49 @@ export function DomainsClient({
     workspaceId,
   ]);
 
+  // Live background auto-refresh polling whenever any domain has pending NS/Cloudflare/SSL propagation
+  const hasPendingDomains = domains.some(
+    (d) =>
+      d.overallStatus === "configuring" ||
+      d.cloudflareStatus === "pending_ns" ||
+      d.sslStatus === "pending",
+  );
+  React.useEffect(() => {
+    if (!canSync || !hasConnectedProviders || !hasPendingDomains) return;
+
+    let cancelled = false;
+    let polls = 0;
+    const interval = window.setInterval(() => {
+      if (cancelled || document.hidden || polls >= 10) return;
+      polls += 1;
+      void (async () => {
+        try {
+          const res = await fetch("/api/domains/sync", {
+            method: "POST",
+            signal: AbortSignal.timeout(12_000),
+          });
+          if (!res.ok || cancelled) return;
+          const data = (await res.json().catch(() => ({}))) as {
+            domains?: DomainListItem[];
+            errors?: Array<{ provider: string; message: string }>;
+          };
+          if (cancelled) return;
+          setSyncErrors(data.errors ?? []);
+          if (Array.isArray(data.domains) && !hasFilters) {
+            setDomains(data.domains);
+          }
+        } catch {
+          // Silent live refresh poll
+        }
+      })();
+    }, 12_000);
+
+    return () => {
+      cancelled = true;
+      window.clearInterval(interval);
+    };
+  }, [canSync, hasConnectedProviders, hasFilters, hasPendingDomains]);
+
   async function handleBulkProtectSelected() {
     if (selectedIds.size === 0) return;
     setIsBulkProtecting(true);

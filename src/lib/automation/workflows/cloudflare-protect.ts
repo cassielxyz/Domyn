@@ -39,6 +39,7 @@ import {
   loadDecryptedProviderConnection,
   refreshCloudflareZoneStatus,
   removeRegistrarDnssecKey,
+  requestCloudflareActivationCheck,
   scanCloudflareZoneRecords,
   setRegistrarNameservers,
   upsertCloudflareRecord,
@@ -254,6 +255,29 @@ export async function startCloudflareProtectionJob(input: {
     .limit(1);
 
   if (existingActive) {
+    if (
+      input.autoApprove &&
+      existingActive.state === "awaiting_approval"
+    ) {
+      const existingPlan =
+        existingActive.proposedPlanJson as unknown as CloudflareProposedPlan | null;
+      if (existingPlan && !existingPlan.dnssecDetected) {
+        return approveAndResumeCloudflareProtection({
+          workspaceId: input.workspaceId,
+          jobId: existingActive.id,
+          actorUserId: input.actorUserId,
+          ipAddress: input.ipAddress,
+          userAgent: input.userAgent,
+        });
+      }
+    }
+    if (
+      existingActive.state === "propagating" ||
+      existingActive.state === "verifying"
+    ) {
+      await verifyCloudflareProtectionSteps(existingActive);
+      return (await getJobDetail(input.workspaceId, existingActive.id))!;
+    }
     return (await getJobDetail(input.workspaceId, existingActive.id))!;
   }
 
@@ -1036,7 +1060,9 @@ export async function verifyCloudflareProtectionSteps(
     throw new Error("Cloudflare connection credential mismatch.");
   }
 
-  // Step 11-12: Verify authoritative NS propagation OR Cloudflare live zone activation
+  // Step 11-12: Request live Cloudflare activation re-check & verify authoritative NS propagation
+  await requestCloudflareActivationCheck(job.workspaceId, cfCreds, zoneId);
+
   const [nsCheck, zoneInfo] = await Promise.all([
     verifyAuthoritativeNameservers(
       job.workspaceId,
@@ -1049,6 +1075,25 @@ export async function verifyCloudflareProtectionSteps(
       plan.domainFqdn,
     ).catch(() => null),
   ]);
+
+  if (nsCheck.observedNameservers.length > 0 && job.domainId) {
+    await db
+      .insert(nameserverConfigurations)
+      .values({
+        workspaceId: job.workspaceId,
+        domainId: job.domainId,
+        source: "authoritative_dns",
+        nameserversJson: nsCheck.observedNameservers,
+        verifiedAt: new Date(),
+      })
+      .onConflictDoUpdate({
+        target: [nameserverConfigurations.domainId, nameserverConfigurations.source],
+        set: {
+          nameserversJson: nsCheck.observedNameservers,
+          verifiedAt: new Date(),
+        },
+      });
+  }
 
   const cfConfirmedActive = zoneInfo?.status === "active";
   if (!nsCheck.matched && !cfConfirmedActive) {

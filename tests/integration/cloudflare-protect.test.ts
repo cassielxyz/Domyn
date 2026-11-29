@@ -280,6 +280,22 @@ describe("Autonomous Cloudflare Protection Workflow", () => {
     expect(manualJob.state).toBe("requires_manual_action");
     expect(manualJob.manualInstructions).not.toBeNull();
 
+    // Consecutive identical waiting logs deduplicate cleanly
+    const logsBefore = (await getJobDetail(ws, manualJob.id))?.logs?.length ?? 0;
+    const { appendOperationLog } = await import("@/lib/automation/engine");
+    const lastLog = (await getJobDetail(ws, manualJob.id))!.logs!.slice(-1)[0]!;
+    await appendOperationLog({
+      workspaceId: ws,
+      jobId: manualJob.id,
+      stepIndex: lastLog.stepIndex,
+      stepName: lastLog.stepName,
+      provider: lastLog.provider,
+      status: "waiting",
+      message: lastLog.message,
+    });
+    const logsAfter = (await getJobDetail(ws, manualJob.id))?.logs?.length ?? 0;
+    expect(logsAfter).toBe(logsBefore);
+
     // Auto-linking: adding a GoDaddy-owned domain manually auto-links GoDaddy & completes 1-click autoApprove
     await connectWorkspaceProvider({
       workspaceId: ws,

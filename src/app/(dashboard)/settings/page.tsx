@@ -5,10 +5,12 @@ import { hasWorkspacePermission } from "@/lib/auth/rbac";
 import { getAuthenticatedContext } from "@/lib/auth/session";
 import { getWorkspaceOverview } from "@/lib/dashboard/overview";
 import { listWorkspaceConnections } from "@/lib/providers/connections";
-import { syncWorkspaceInfrastructure } from "@/lib/sync/discovery";
+import { syncWorkspaceIfLiveStale } from "@/lib/sync/discovery";
 import { SettingsClient } from "@/components/settings/settings-client";
 
 export const dynamic = "force-dynamic";
+export const fetchCache = "force-no-store";
+export const revalidate = 0;
 
 export default async function SettingsPage() {
   const ctx = await getAuthenticatedContext();
@@ -34,15 +36,13 @@ export default async function SettingsPage() {
   ]);
 
   let overview = initialOverview;
-  if (
-    overview.stats.totalDomains === 0 &&
-    connections.some((c) => c.status !== "disconnected")
-  ) {
-    await syncWorkspaceInfrastructure({
+  if (connections.some((c) => c.status !== "disconnected")) {
+    await syncWorkspaceIfLiveStale({
       workspaceId: ctx.workspace.id,
       actorUserId: ctx.user.id,
       ipAddress: ctx.ipAddress,
       userAgent: ctx.userAgent,
+      forceIfEmpty: overview.stats.totalDomains === 0,
     }).catch(() => undefined);
     overview = await getWorkspaceOverview(ctx.workspace.id);
   }

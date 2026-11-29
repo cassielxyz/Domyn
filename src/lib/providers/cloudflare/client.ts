@@ -286,6 +286,20 @@ export async function findOrCreateCloudflareZone(
   };
 }
 
+export async function triggerCloudflareActivationCheck(
+  creds: CloudflareAuth,
+  zoneId: string,
+): Promise<void> {
+  await providerFetch({
+    provider: "cloudflare",
+    url: `${CF_BASE}/zones/${encodeURIComponent(zoneId)}/activation_check`,
+    method: "PUT",
+    headers: buildHeaders(creds),
+    timeoutMs: 5000,
+    maxRetries: 0,
+  }).catch(() => undefined);
+}
+
 export async function listCloudflareDnsRecords(
   creds: CloudflareAuth,
   zoneId: string,

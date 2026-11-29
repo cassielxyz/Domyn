@@ -73,7 +73,9 @@ test.describe("Phase 1 — Required/Optional Onboarding, Branding & Account Over
     await page.getByRole("button", { name: "Create Workspace" }).click();
 
     // A brand-new workspace starts its own onboarding flow cleanly
-    await expect(page.getByText("Connect Your Platform Accounts")).toBeVisible({
+    await expect(
+      page.getByRole("heading", { name: "Connect Your Platform Accounts" }),
+    ).toBeVisible({
       timeout: 15000,
     });
     expect(consoleErrors).toEqual([]);

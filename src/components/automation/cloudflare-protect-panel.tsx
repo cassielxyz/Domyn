@@ -68,6 +68,51 @@ export function CloudflareProtectPanel({
     void loadJob(initialActiveJobId);
   }, [initialActiveJobId, loadJob]);
 
+  // Automatically re-check live DNS & Cloudflare zone status every 8s while propagating or verifying
+  React.useEffect(() => {
+    if (!job) return;
+    if (job.state !== "propagating" && job.state !== "verifying") return;
+
+    let cancelled = false;
+    let pollCount = 0;
+    const jobId = job.id;
+    const prevState = job.state;
+
+    const timer = window.setInterval(() => {
+      if (cancelled || document.hidden || pollCount >= 15) return;
+      pollCount += 1;
+      void (async () => {
+        try {
+          const res = await fetch(
+            `/api/jobs/${encodeURIComponent(jobId)}/retry`,
+            {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ domainId }),
+            },
+          );
+          if (!res.ok || cancelled) return;
+          const data = (await res.json().catch(() => ({}))) as {
+            job?: AutomationJobDto;
+          };
+          if (!cancelled && data.job) {
+            setJob(data.job);
+            if (data.job.state !== prevState) {
+              onUpdated();
+            }
+          }
+        } catch {
+          // Non-fatal background check; manual Re-verify remains available
+        }
+      })();
+    }, 8000);
+
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [domainId, job, onUpdated]);
+
   async function handleStartProtect(autoApprove = false) {
     setIsSubmitting(true);
     try {
@@ -537,6 +582,9 @@ export function CloudflareProtectPanel({
                   ))}
                 </ol>
               ) : null}
+              <p className="text-[11px] text-muted-foreground">
+                Live auto-check runs every 8 seconds while verifying DNS &amp; Cloudflare activation.
+              </p>
               {canRunAutomation ? (
                 <div className="pt-1">
                   <Button
