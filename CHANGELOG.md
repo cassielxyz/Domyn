@@ -4,6 +4,14 @@ All notable changes to **Domyn** will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.4.0] — 2026-11-30
+
+### Added & Improved
+
+- Added **1-Click Auto-Protect (CF + NS)** (`autoApprove` workflow mode) so domains on connected API registrars complete Cloudflare zone creation, DNS record preservation, and nameserver cutover automatically in one click.
+- Added automatic connected-registrar probing in `addManualDomainToWorkspace` and `findDomainRegistrarConnection` so manually added domains owned by connected GoDaddy/Name.com/Namecheap accounts auto-link cleanly.
+- Added direct registrar portal deep-links (`src/lib/providers/registrar-links.ts`), live RDAP registrar detection, optional registrar hints inside **Add Domain Manually**, Anycast `*.ns.cloudflare.com` verification badges, and 1-click nameserver copy buttons.
+
 ## [1.3.0] — 2026-11-30
 
 ### Changed & Added

@@ -8,6 +8,7 @@ import {
 
 const addDomainSchema = z.object({
   fqdn: z.string().trim().min(1, "Domain name is required.").max(253),
+  registrarHint: z.string().trim().max(32).optional(),
 });
 
 export async function GET(request: NextRequest) {
@@ -42,11 +43,12 @@ export async function POST(request: NextRequest) {
   try {
     const ctx = await requireWorkspaceRole("domain:sync", request.headers);
     const body = await request.json();
-    const { fqdn } = addDomainSchema.parse(body);
+    const { fqdn, registrarHint } = addDomainSchema.parse(body);
 
     const domain = await addManualDomainToWorkspace({
       workspaceId: ctx.workspace.id,
       fqdn,
+      registrarHint,
       actorUserId: ctx.user.id,
       ipAddress: ctx.ipAddress,
       userAgent: ctx.userAgent,

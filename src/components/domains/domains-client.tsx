@@ -131,6 +131,7 @@ export function DomainsClient({
   );
   const [addOpen, setAddOpen] = React.useState(false);
   const [manualFqdn, setManualFqdn] = React.useState("");
+  const [manualRegistrarHint, setManualRegistrarHint] = React.useState("auto");
   const [manualError, setManualError] = React.useState<string | null>(null);
   const [isAdding, setIsAdding] = React.useState(false);
 
@@ -258,7 +259,11 @@ export function DomainsClient({
       const res = await fetch("/api/domains", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ fqdn: manualFqdn.trim() }),
+        body: JSON.stringify({
+          fqdn: manualFqdn.trim(),
+          registrarHint:
+            manualRegistrarHint !== "auto" ? manualRegistrarHint : undefined,
+        }),
       });
       const data = (await res.json().catch(() => ({}))) as {
         domain?: DomainListItem;
@@ -270,6 +275,7 @@ export function DomainsClient({
       }
       toast.success(`Added ${data.domain.fqdn} to workspace.`);
       setManualFqdn("");
+      setManualRegistrarHint("auto");
       setAddOpen(false);
       await fetchFilteredDomains({ q: searchText, registrar, status, sort });
       router.refresh();
@@ -783,7 +789,7 @@ export function DomainsClient({
           </DialogHeader>
 
           <form onSubmit={(e) => void handleAddManualDomain(e)} noValidate>
-            <FieldGroup className="py-2">
+            <FieldGroup className="gap-4 py-2">
               <Field data-invalid={manualError ? true : undefined}>
                 <FieldLabel htmlFor="manual-domain-fqdn">Domain Name</FieldLabel>
                 <Input
@@ -797,6 +803,32 @@ export function DomainsClient({
                   Enter an apex domain without protocol or path.
                 </FieldDescription>
                 {manualError ? <FieldError>{manualError}</FieldError> : null}
+              </Field>
+              <Field>
+                <FieldLabel htmlFor="manual-domain-registrar">
+                  Registrar (optional)
+                </FieldLabel>
+                <Select
+                  value={manualRegistrarHint}
+                  onValueChange={setManualRegistrarHint}
+                >
+                  <SelectTrigger id="manual-domain-registrar" className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectGroup>
+                      <SelectItem value="auto">
+                        Auto-detect connected registrar / RDAP
+                      </SelectItem>
+                      <SelectItem value="namecheap">Namecheap</SelectItem>
+                      <SelectItem value="godaddy">GoDaddy</SelectItem>
+                      <SelectItem value="namecom">Name.com</SelectItem>
+                    </SelectGroup>
+                  </SelectContent>
+                </Select>
+                <FieldDescription>
+                  Auto-links to GoDaddy if owned by your connected account, or adds 1-click NS portal links.
+                </FieldDescription>
               </Field>
             </FieldGroup>
 

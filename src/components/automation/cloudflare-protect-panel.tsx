@@ -5,13 +5,17 @@ import {
   AlertTriangleIcon,
   CheckCircle2Icon,
   ClockIcon,
+  CopyIcon,
+  ExternalLinkIcon,
   RefreshCwIcon,
   ShieldCheckIcon,
   XCircleIcon,
+  ZapIcon,
 } from "lucide-react";
 import { toast } from "sonner";
 import type { AutomationJobDto } from "@/lib/automation/engine";
 import type { CloudflareProposedPlan } from "@/lib/automation/workflows/cloudflare-protect";
+import { getRegistrarNameserverDeepLink } from "@/lib/providers/registrar-links";
 import { StatusBadge, statusToneFromValue } from "@/components/shared/status-badge";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -64,7 +68,7 @@ export function CloudflareProtectPanel({
     void loadJob(initialActiveJobId);
   }, [initialActiveJobId, loadJob]);
 
-  async function handleStartProtect() {
+  async function handleStartProtect(autoApprove = false) {
     setIsSubmitting(true);
     try {
       const res = await fetch(
@@ -72,7 +76,10 @@ export function CloudflareProtectPanel({
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ preferredSslMode: "full" }),
+          body: JSON.stringify({
+            preferredSslMode: "full",
+            autoApprove,
+          }),
         },
       );
       const data = (await res.json().catch(() => ({}))) as {
@@ -91,11 +98,24 @@ export function CloudflareProtectPanel({
         toast.info(
           "Proposed Cloudflare migration plan ready for your explicit approval.",
         );
+      } else if (data.job.state === "requires_manual_action") {
+        toast.warning(
+          "Registrar is unconnected via API — use the direct link & copy buttons to apply Cloudflare nameservers.",
+        );
       } else if (data.job.state === "completed") {
         toast.success(`${domainFqdn} verified protected on Cloudflare.`);
       }
     } finally {
       setIsSubmitting(false);
+    }
+  }
+
+  async function handleCopyNs(value: string, label: string) {
+    try {
+      await navigator.clipboard.writeText(value);
+      toast.success(`Copied ${label} to clipboard.`);
+    } catch {
+      toast.error("Copy unavailable — copy the text directly.");
     }
   }
 
@@ -196,8 +216,21 @@ export function CloudflareProtectPanel({
   const manual = job?.manualInstructions as {
     reason?: string;
     targetNameservers?: string[];
+    registrarProvider?: string;
+    registrarDisplayName?: string | null;
+    directPortalUrl?: string | null;
+    directPortalLabel?: string | null;
+    verifiedAnycastCloudflareNs?: boolean;
     steps?: string[];
   } | null;
+  const isOfficialCloudflarePair = Boolean(
+    manual?.targetNameservers?.length &&
+      manual.targetNameservers.every((n) => n.endsWith(".ns.cloudflare.com")),
+  );
+  const directPortal =
+    manual?.directPortalUrl && manual?.directPortalLabel
+      ? { url: manual.directPortalUrl, label: manual.directPortalLabel }
+      : null;
 
   return (
     <Card className="border-border bg-card shadow-none">
@@ -235,24 +268,50 @@ export function CloudflareProtectPanel({
                 : "Inspect existing DNS records, preserve email & verification TXT entries, and prepare nameserver cutover."}
             </p>
             {canRunAutomation ? (
-              <Button
-                type="button"
-                size="sm"
-                className="shrink-0"
-                disabled={isSubmitting}
-                onClick={() => void handleStartProtect()}
-              >
-                {isSubmitting ? (
-                  <>
-                    <Spinner className="size-3.5" />
-                    <span>Inspecting…</span>
-                  </>
-                ) : cloudflareStatus === "active" ? (
-                  "Re-verify Cloudflare"
-                ) : (
-                  "Protect with Cloudflare"
-                )}
-              </Button>
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                {canApproveNameservers ? (
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={isSubmitting}
+                    onClick={() => void handleStartProtect(true)}
+                  >
+                    {isSubmitting ? (
+                      <>
+                        <Spinner className="size-3.5" />
+                        <span>Automating…</span>
+                      </>
+                    ) : (
+                      <>
+                        <ZapIcon className="size-3.5" aria-hidden="true" />
+                        <span>
+                          {cloudflareStatus === "active"
+                            ? "1-Click Re-verify"
+                            : "1-Click Auto-Protect (CF + NS)"}
+                        </span>
+                      </>
+                    )}
+                  </Button>
+                ) : null}
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={canApproveNameservers ? "outline" : "default"}
+                  disabled={isSubmitting}
+                  onClick={() => void handleStartProtect(false)}
+                >
+                  {isSubmitting ? (
+                    <>
+                      <Spinner className="size-3.5" />
+                      <span>Inspecting…</span>
+                    </>
+                  ) : cloudflareStatus === "active" ? (
+                    "Re-verify Cloudflare"
+                  ) : (
+                    "Protect with Cloudflare"
+                  )}
+                </Button>
+              </div>
             ) : null}
           </div>
         ) : null}
@@ -376,13 +435,98 @@ export function CloudflareProtectPanel({
                 ? "Manual Nameserver Action Required"
                 : "Monitoring Propagation"}
             </AlertTitle>
-            <AlertDescription className="flex flex-col gap-2 text-xs">
+            <AlertDescription className="flex flex-col gap-3 text-xs">
               {manual.reason ? <p>{manual.reason}</p> : null}
+
               {manual.targetNameservers && manual.targetNameservers.length > 0 ? (
-                <p className="font-mono text-foreground break-all">
-                  Required NS: {manual.targetNameservers.join(", ")}
-                </p>
+                <div className="flex flex-col gap-2 rounded-md border border-border bg-card p-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-medium text-foreground">
+                      Cloudflare Assigned Nameservers
+                    </span>
+                    {isOfficialCloudflarePair ? (
+                      <Badge variant="outline" className="text-[10px] font-normal">
+                        Verified *.ns.cloudflare.com Anycast Pair
+                      </Badge>
+                    ) : null}
+                  </div>
+                  <p className="text-[11px] text-muted-foreground">
+                    Cloudflare assigns unique paired first-name hostnames per zone (such as abdullah.ns and adaline.ns) pointing directly to Cloudflare Anycast DNS.
+                  </p>
+                  <div className="flex flex-col gap-1.5">
+                    {manual.targetNameservers.map((ns) => (
+                      <div
+                        key={ns}
+                        className="flex items-center justify-between gap-2 rounded border border-border/80 bg-muted/30 px-2.5 py-1.5"
+                      >
+                        <code className="font-mono text-xs text-foreground break-all">
+                          {ns}
+                        </code>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          className="h-7 px-2 text-xs shrink-0"
+                          onClick={() => void handleCopyNs(ns, ns)}
+                        >
+                          <CopyIcon className="size-3" aria-hidden="true" />
+                          <span>Copy</span>
+                        </Button>
+                      </div>
+                    ))}
+                  </div>
+                  <div>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() =>
+                        void handleCopyNs(
+                          manual.targetNameservers!.join("\n"),
+                          "both nameservers",
+                        )
+                      }
+                    >
+                      <CopyIcon className="size-3.5" aria-hidden="true" />
+                      <span>Copy Both Nameservers</span>
+                    </Button>
+                  </div>
+                </div>
               ) : null}
+
+              {/* Direct Registrar Portal Link(s) */}
+              <div className="flex flex-wrap items-center gap-2">
+                {directPortal ? (
+                  <Button asChild size="sm" variant="default">
+                    <a
+                      href={directPortal.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      <span>{directPortal.label}</span>
+                      <ExternalLinkIcon className="size-3.5" aria-hidden="true" />
+                    </a>
+                  </Button>
+                ) : (
+                  (["namecheap", "godaddy", "namecom"] as const).map((slug) => {
+                    const link = getRegistrarNameserverDeepLink(slug, domainFqdn);
+                    if (!link) return null;
+                    return (
+                      <Button key={slug} asChild size="sm" variant="outline">
+                        <a
+                          href={link.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                        >
+                          <span>{link.displayName} NS Settings</span>
+                          <ExternalLinkIcon className="size-3" aria-hidden="true" />
+                        </a>
+                      </Button>
+                    );
+                  })
+                )}
+              </div>
+
               {manual.steps && manual.steps.length > 0 ? (
                 <ol className="list-decimal pl-4 flex flex-col gap-0.5 text-muted-foreground">
                   {manual.steps.map((s, idx) => (

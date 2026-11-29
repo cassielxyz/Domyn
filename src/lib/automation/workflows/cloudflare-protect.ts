@@ -33,6 +33,7 @@ import {
   fetchCloudflareRecords,
   fetchRegistrarDnsRecords,
   fetchRegistrarDnssecKeys,
+  fetchRegistrarDomains,
   inspectCloudflareDnssec,
   isRegistrarProvider,
   loadDecryptedProviderConnection,
@@ -42,9 +43,16 @@ import {
   setRegistrarNameservers,
   upsertCloudflareRecord,
 } from "@/lib/providers/registry";
+import {
+  detectRegistrarViaRdap,
+  getRegistrarNameserverDeepLink,
+} from "@/lib/providers/registrar-links";
 import type { DiscoveredDnsRecord } from "@/lib/providers/types";
 import { isCriticalDnsRecord } from "@/lib/sync/discovery";
-import { isCloudflareProxyEligible } from "@/lib/security/validators";
+import {
+  isCloudflareProxyEligible,
+  normalizeDomainFqdn,
+} from "@/lib/security/validators";
 
 export interface CloudflareProposedPlan {
   domainFqdn: string;
@@ -142,6 +150,57 @@ async function findDomainRegistrarConnection(
       if (conn && conn.status !== "disconnected") return conn;
     }
   }
+  // Auto-probe connected workspace API registrars so manually added domains (e.g. GoDaddy / Name.com / Namecheap)
+  // automatically link to their live API connection instead of forcing manual NS edits.
+  const allConns = await db
+    .select()
+    .from(providerConnections)
+    .where(eq(providerConnections.workspaceId, workspaceId));
+
+  const targetFqdn = normalizeDomainFqdn(dom.fqdn);
+  for (const conn of allConns) {
+    if (
+      conn.status === "disconnected" ||
+      !["godaddy", "namecom", "namecheap"].includes(conn.provider)
+    ) {
+      continue;
+    }
+    try {
+      const { credentials } = await loadDecryptedProviderConnection(
+        workspaceId,
+        conn.id,
+      );
+      const discovered = await fetchRegistrarDomains(workspaceId, credentials);
+      const match = discovered.find(
+        (item) => normalizeDomainFqdn(item.fqdn) === targetFqdn,
+      );
+      if (match) {
+        await db
+          .update(domains)
+          .set({
+            registrarProvider: conn.provider,
+            registrarConnectionId: conn.id,
+            externalDomainId: match.externalDomainId,
+            updatedAt: new Date(),
+          })
+          .where(eq(domains.id, dom.id));
+        await db
+          .insert(domainOwnershipLinks)
+          .values({
+            workspaceId,
+            domainId: dom.id,
+            connectionId: conn.id,
+            role: "registrar",
+            externalRef: match.externalDomainId,
+          })
+          .onConflictDoNothing();
+        return conn;
+      }
+    } catch {
+      // Non-fatal: continue probing other connected registrars
+    }
+  }
+
   return null;
 }
 
@@ -159,6 +218,7 @@ export async function startCloudflareProtectionJob(input: {
   domainId: string;
   actorUserId: string;
   preferredSslMode?: "full" | "strict";
+  autoApprove?: boolean;
   ipAddress: string | null;
   userAgent: string | null;
 }): Promise<AutomationJobDto> {
@@ -233,6 +293,20 @@ export async function startCloudflareProtectionJob(input: {
   await prepareCloudflareProtectionPlan(job, {
     preferredSslMode: input.preferredSslMode ?? "full",
   });
+
+  if (input.autoApprove) {
+    const prepared = await getJobDetail(input.workspaceId, job.id);
+    const plan = prepared?.proposedPlan as unknown as CloudflareProposedPlan | null;
+    if (prepared?.state === "awaiting_approval" && plan && !plan.dnssecDetected) {
+      return approveAndResumeCloudflareProtection({
+        workspaceId: input.workspaceId,
+        jobId: job.id,
+        actorUserId: input.actorUserId,
+        ipAddress: input.ipAddress,
+        userAgent: input.userAgent,
+      });
+    }
+  }
 
   return (await getJobDetail(input.workspaceId, job.id))!;
 }
@@ -815,15 +889,25 @@ export async function approveAndResumeCloudflareProtection(input: {
           err instanceof ProviderApiError || err instanceof Error
             ? err.message
             : "Registrar nameserver API update failed.";
+        const portal = getRegistrarNameserverDeepLink(plan.registrarProvider, plan.domainFqdn);
         const manualInstructions = {
           reason,
           targetNameservers: plan.targetNameservers,
           registrarProvider: plan.registrarProvider,
+          registrarDisplayName:
+            portal?.displayName ??
+            PROVIDER_CATALOG[plan.registrarProvider as ProviderType]?.displayName ??
+            plan.registrarProvider,
+          directPortalUrl: portal?.url ?? null,
+          directPortalLabel: portal?.buttonLabel ?? null,
+          verifiedAnycastCloudflareNs: plan.targetNameservers.every((n) =>
+            n.endsWith(".ns.cloudflare.com"),
+          ),
           steps: [
-            `Sign in to ${PROVIDER_CATALOG[plan.registrarProvider as ProviderType]?.displayName ?? plan.registrarProvider}.`,
+            `Open ${portal?.displayName ?? plan.registrarProvider} DNS / Nameserver settings using the direct link below.`,
             `If using Namecheap, ensure server egress IPv4 is allowlisted in Profile -> Tools -> API Access.`,
-            `Replace nameservers for ${plan.domainFqdn} with: ${plan.targetNameservers.join(", ")}.`,
-            "Click 'Re-verify Propagation' in Domyn once updated.",
+            `Replace nameservers for ${plan.domainFqdn} strictly with: ${plan.targetNameservers.join(", ")}.`,
+            "Save changes and click 'Re-verify Propagation' inside dymn.",
           ],
         };
         await transitionJobState(input.workspaceId, job.id, {
@@ -856,14 +940,37 @@ export async function approveAndResumeCloudflareProtection(input: {
         return (await getJobDetail(input.workspaceId, job.id))!;
       }
     } else {
+      const detectedHint =
+        plan.registrarProvider !== "external_unconnected"
+          ? {
+              slug: plan.registrarProvider,
+              displayName:
+                PROVIDER_CATALOG[plan.registrarProvider as ProviderType]?.displayName ??
+                plan.registrarProvider,
+            }
+          : await detectRegistrarViaRdap(plan.domainFqdn);
+      const portal = getRegistrarNameserverDeepLink(
+        detectedHint?.slug ?? plan.registrarProvider,
+        plan.domainFqdn,
+      );
       const manualInstructions = {
-        reason: "Domain registrar is unconnected or does not support programmatic nameserver updates.",
+        reason: portal
+          ? `Registrar API access is not connected for ${portal.displayName}. Use the direct link below to paste your Cloudflare nameservers in one step.`
+          : "Domain registrar is unconnected or does not support programmatic nameserver updates.",
         targetNameservers: plan.targetNameservers,
-        registrarProvider: plan.registrarProvider,
+        registrarProvider: detectedHint?.slug ?? plan.registrarProvider,
+        registrarDisplayName: detectedHint?.displayName ?? null,
+        directPortalUrl: portal?.url ?? null,
+        directPortalLabel: portal?.buttonLabel ?? null,
+        verifiedAnycastCloudflareNs: plan.targetNameservers.every((n) =>
+          n.endsWith(".ns.cloudflare.com"),
+        ),
         steps: [
-          `Sign in to your registrar control panel for ${plan.domainFqdn}.`,
-          `Set custom nameservers strictly to: ${plan.targetNameservers.join(", ")}.`,
-          "Save changes and click 'Re-verify Propagation' inside Domyn.",
+          portal
+            ? `Click '${portal.buttonLabel}' below to open your registrar control panel for ${plan.domainFqdn}.`
+            : `Sign in to your registrar control panel for ${plan.domainFqdn}.`,
+          `Set Custom Nameservers strictly to: ${plan.targetNameservers.join(", ")}.`,
+          "Save changes and click 'Re-verify Propagation' inside dymn.",
         ],
       };
       await transitionJobState(input.workspaceId, job.id, {
@@ -944,6 +1051,15 @@ export async function verifyCloudflareProtectionSteps(
         reason: "Waiting for authoritative nameserver propagation.",
         observedNameservers: nsCheck.observedNameservers,
         targetNameservers: plan.targetNameservers,
+        directPortalUrl:
+          getRegistrarNameserverDeepLink(plan.registrarProvider, plan.domainFqdn)?.url ??
+          null,
+        directPortalLabel:
+          getRegistrarNameserverDeepLink(plan.registrarProvider, plan.domainFqdn)
+            ?.buttonLabel ?? null,
+        verifiedAnycastCloudflareNs: plan.targetNameservers.every((n) =>
+          n.endsWith(".ns.cloudflare.com"),
+        ),
         steps: [
           `Confirm your registrar points ${plan.domainFqdn} to: ${plan.targetNameservers.join(", ")}.`,
           "Re-verify after DNS propagation completes.",

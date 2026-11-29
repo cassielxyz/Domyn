@@ -280,6 +280,39 @@ describe("Autonomous Cloudflare Protection Workflow", () => {
     expect(manualJob.state).toBe("requires_manual_action");
     expect(manualJob.manualInstructions).not.toBeNull();
 
+    // Auto-linking: adding a GoDaddy-owned domain manually auto-links GoDaddy & completes 1-click autoApprove
+    await connectWorkspaceProvider({
+      workspaceId: ws,
+      actorUserId: actor,
+      ipAddress: null,
+      userAgent: null,
+      input: {
+        provider: "godaddy",
+        label: "GoDaddy AutoLink",
+        authMethod: "pat",
+        environment: "production",
+        accessToken: "gd_pat_autolink_7777",
+      },
+    });
+    const autoLinked = await addManualDomainToWorkspace({
+      workspaceId: ws,
+      fqdn: "launchcraft.dev",
+      actorUserId: actor,
+      ipAddress: null,
+      userAgent: null,
+    });
+    expect(autoLinked.registrarProvider).toBe("godaddy");
+
+    const oneClickDone = await startCloudflareProtectionJob({
+      workspaceId: ws,
+      domainId: autoLinked.id,
+      actorUserId: actor,
+      autoApprove: true,
+      ipAddress: null,
+      userAgent: null,
+    });
+    expect(oneClickDone.state).toBe("completed");
+
     // Cancel preserves snapshot
     const cancelled = await cancelWorkspaceJob({
       workspaceId: ws,

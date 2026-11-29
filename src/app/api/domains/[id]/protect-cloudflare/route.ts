@@ -11,6 +11,7 @@ import { startCloudflareProtectionJob } from "@/lib/automation/workflows/cloudfl
 const protectSchema = z
   .object({
     preferredSslMode: z.enum(["full", "strict"]).optional(),
+    autoApprove: z.boolean().optional(),
   })
   .optional();
 
@@ -32,6 +33,7 @@ export async function POST(
       domainId: id,
       actorUserId: ctx.user.id,
       preferredSslMode: parsed?.preferredSslMode ?? "full",
+      autoApprove: parsed?.autoApprove ?? false,
       ipAddress: ctx.ipAddress,
       userAgent: ctx.userAgent,
     });

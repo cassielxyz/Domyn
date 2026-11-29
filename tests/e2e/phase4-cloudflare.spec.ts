@@ -26,7 +26,12 @@ test.describe("Phase 4 — Autonomous Cloudflare Protection", () => {
     const sheet = page.getByRole("dialog");
     await expect(sheet).toBeVisible();
 
-    // Start Protect with Cloudflare
+    // Verify both 1-Click Auto-Protect and 2-step Protect with Cloudflare actions are present
+    await expect(
+      sheet.getByRole("button", { name: /1-Click Auto-Protect/i }),
+    ).toBeVisible();
+
+    // Start Protect with Cloudflare (2-step explicit review gate)
     await sheet.getByRole("button", { name: "Protect with Cloudflare" }).click();
 
     // Must stop at explicit approval gate & display preserved email records + target Cloudflare NS

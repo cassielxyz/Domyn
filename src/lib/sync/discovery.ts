@@ -27,6 +27,10 @@ import {
   fetchVercelTeams,
   loadDecryptedProviderConnection,
 } from "@/lib/providers/registry";
+import {
+  detectRegistrarViaRdap,
+  normalizeRegistrarSlug,
+} from "@/lib/providers/registrar-links";
 import type { DiscoveredDnsRecord } from "@/lib/providers/types";
 import {
   isCloudflareProxyEligible,
@@ -780,6 +784,7 @@ export async function syncWorkspaceInfrastructure(options: {
 export async function addManualDomainToWorkspace(options: {
   workspaceId: string;
   fqdn: string;
+  registrarHint?: string;
   actorUserId: string;
   ipAddress: string | null;
   userAgent: string | null;
@@ -798,17 +803,110 @@ export async function addManualDomainToWorkspace(options: {
     throw new Error(`Domain ${normalized} already exists in this workspace.`);
   }
 
+  // Probe connected API registrars first so GoDaddy / Name.com / Namecheap domains auto-link immediately
+  const activeConns = await db
+    .select()
+    .from(providerConnections)
+    .where(eq(providerConnections.workspaceId, options.workspaceId));
+
+  let matchedConn: typeof providerConnections.$inferSelect | null = null;
+  let matchedItem:
+    | {
+        externalDomainId: string | null;
+        status: string;
+        expiresAt: Date | null;
+        autoRenew: boolean | null;
+        transferLocked: boolean | null;
+        privacyEnabled: boolean | null;
+        nameservers: string[];
+      }
+    | null = null;
+
+  for (const conn of activeConns) {
+    if (
+      conn.status === "disconnected" ||
+      !["godaddy", "namecom", "namecheap"].includes(conn.provider)
+    ) {
+      continue;
+    }
+    try {
+      const { credentials } = await loadDecryptedProviderConnection(
+        options.workspaceId,
+        conn.id,
+      );
+      const regDomains = await fetchRegistrarDomains(options.workspaceId, credentials);
+      const found = regDomains.find((d) => normalizeDomainFqdn(d.fqdn) === normalized);
+      if (found) {
+        matchedConn = conn;
+        matchedItem = found;
+        break;
+      }
+    } catch {
+      // Non-fatal: fall through to manual / RDAP detection
+    }
+  }
+
+  let registrarProvider: ProviderType | "external_unconnected" = "external_unconnected";
+  if (matchedConn) {
+    registrarProvider = matchedConn.provider;
+  } else {
+    const parsedHint =
+      normalizeRegistrarSlug(options.registrarHint) ??
+      (await detectRegistrarViaRdap(normalized));
+    if (
+      parsedHint &&
+      (parsedHint.slug === "godaddy" ||
+        parsedHint.slug === "namecheap" ||
+        parsedHint.slug === "namecom")
+    ) {
+      registrarProvider = parsedHint.slug;
+    }
+  }
+
   const [created] = await db
     .insert(domains)
     .values({
       workspaceId: options.workspaceId,
       fqdn: normalized,
       unicodeName: normalized,
-      registrarProvider: "external_unconnected",
-      overallStatus: "action_required",
+      registrarProvider,
+      registrarConnectionId: matchedConn?.id ?? null,
+      externalDomainId: matchedItem?.externalDomainId ?? null,
+      registrationStatus: matchedItem?.status ?? "active",
+      expiresAt: matchedItem?.expiresAt ?? null,
+      autoRenew: matchedItem?.autoRenew ?? null,
+      transferLocked: matchedItem?.transferLocked ?? null,
+      privacyEnabled: matchedItem?.privacyEnabled ?? null,
+      overallStatus: matchedConn ? "discovered" : "action_required",
       lastSyncedAt: new Date(),
     })
     .returning();
+
+  if (matchedConn && created) {
+    await db
+      .insert(domainOwnershipLinks)
+      .values({
+        workspaceId: options.workspaceId,
+        domainId: created.id,
+        connectionId: matchedConn.id,
+        role: "registrar",
+        externalRef: matchedItem?.externalDomainId ?? null,
+      })
+      .onConflictDoNothing();
+
+    if (matchedItem && matchedItem.nameservers.length > 0) {
+      await db
+        .insert(nameserverConfigurations)
+        .values({
+          workspaceId: options.workspaceId,
+          domainId: created.id,
+          source: "registrar",
+          nameserversJson: matchedItem.nameservers,
+          verifiedAt: new Date(),
+        })
+        .onConflictDoNothing();
+    }
+  }
 
   await recordAuditEvent({
     workspaceId: options.workspaceId,
@@ -819,6 +917,10 @@ export async function addManualDomainToWorkspace(options: {
     outcome: "success",
     ipAddress: options.ipAddress,
     userAgent: options.userAgent,
+    metadata: {
+      registrarProvider,
+      autoLinkedConnectionId: matchedConn?.id ?? null,
+    },
   });
 
   const list = await listWorkspaceDomains(options.workspaceId, { q: normalized });

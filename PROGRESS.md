@@ -5,6 +5,18 @@
 
 ---
 
+## Checkpoint 12 — 1-Click Auto-Protect, Auto-Linked Registrars, NS Copy & Registrar Direct Portal Links
+
+**Completed At:** 2026-11-30  
+**Status:** Complete & Verified
+
+- **Automatic Connected-Registrar Linking:** `addManualDomainToWorkspace` (`src/lib/sync/discovery.ts`) and `findDomainRegistrarConnection` (`src/lib/automation/workflows/cloudflare-protect.ts`) now automatically probe connected GoDaddy/Name.com/Namecheap accounts so owned domains auto-link instead of falling back to `external_unconnected`.
+- **1-Click Auto-Protect (CF + NS):** Added `autoApprove?: boolean` to `POST /api/domains/[id]/protect-cloudflare` and a **1-Click Auto-Protect (CF + NS)** button in `CloudflareProtectPanel` (`src/components/automation/cloudflare-protect-panel.tsx`), completing Cloudflare zone setup, critical DNS preservation, and registrar NS updates in a single click (while preserving DNSSEC safety stops and the explicit 2-step review option).
+- **Direct Registrar Links, RDAP Hint & NS Verification:** Added `src/lib/providers/registrar-links.ts` with deep-link builders for Namecheap, GoDaddy, Name.com, Cloudflare, Porkbun, Hostinger, and Spaceship, RDAP auto-detection, optional registrar hint selection in `Add Domain Manually`, verified `*.ns.cloudflare.com` Anycast badge, and 1-click copy buttons.
+- **Verification:** `pnpm typecheck` (`0` errors), `pnpm lint` (`0` errors, `1` warning), `pnpm test` (13 files, 34 tests), and `pnpm test:e2e` (8 specs).
+
+---
+
 ## Checkpoint 11 — Required vs. Optional Onboarding Gate, OAuth Support, `dymn` Brand & Redesigned Logo
 
 **Completed At:** 2026-11-30  
