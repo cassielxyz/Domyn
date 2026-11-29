@@ -34,10 +34,31 @@ import {
   normalizeRegistrarSlug,
 } from "@/lib/providers/registrar-links";
 import type { DiscoveredDnsRecord } from "@/lib/providers/types";
+import { deterministicUuid } from "@/lib/security/ids";
 import {
   isCloudflareProxyEligible,
   normalizeDomainFqdn,
 } from "@/lib/security/validators";
+
+const SHARED_PLATFORM_SUFFIXES = [
+  "vercel.app",
+  "now.sh",
+  "vercel.dev",
+  "netlify.app",
+  "pages.dev",
+  "workers.dev",
+  "github.io",
+  "onrender.com",
+  "herokuapp.com",
+  "fly.dev",
+] as const;
+
+export function isSharedPlatformDomain(fqdnOrHost: string): boolean {
+  const clean = normalizeDomainFqdn(fqdnOrHost);
+  return SHARED_PLATFORM_SUFFIXES.some(
+    (suffix) => clean === suffix || clean.endsWith(`.${suffix}`),
+  );
+}
 
 export interface DomainListItem {
   id: string;
@@ -214,6 +235,7 @@ async function upsertCanonicalDomain(
   const [created] = await db
     .insert(domains)
     .values({
+      id: deterministicUuid("domain", workspaceId, normalized),
       workspaceId,
       fqdn: normalized,
       unicodeName: normalized,
@@ -312,6 +334,20 @@ export async function syncWorkspaceInfrastructure(options: {
   const touchedDomainIds = new Set<string>();
   let syncedConnections = 0;
 
+  // Remove any legacy shared-platform domains (e.g. vercel.app) stored from older syncs
+  const existingRowsBeforeSync = await db
+    .select({ id: domains.id, fqdn: domains.fqdn })
+    .from(domains)
+    .where(eq(domains.workspaceId, options.workspaceId));
+  const knownOwnedApexes = new Set<string>();
+  for (const row of existingRowsBeforeSync) {
+    if (isSharedPlatformDomain(row.fqdn)) {
+      await db.delete(domains).where(eq(domains.id, row.id));
+    } else {
+      knownOwnedApexes.add(row.fqdn);
+    }
+  }
+
   // 1. Sync Registrars (GoDaddy, Namecheap, Name.com)
   for (const conn of connections) {
     if (
@@ -329,6 +365,8 @@ export async function syncWorkspaceInfrastructure(options: {
       const regDomains = await fetchRegistrarDomains(options.workspaceId, credentials);
 
       for (const item of regDomains) {
+        if (isSharedPlatformDomain(item.fqdn)) continue;
+        knownOwnedApexes.add(normalizeDomainFqdn(item.fqdn));
         const canonical = await upsertCanonicalDomain(options.workspaceId, item.fqdn);
         touchedDomainIds.add(canonical.id);
 
@@ -447,12 +485,15 @@ export async function syncWorkspaceInfrastructure(options: {
       }));
 
       for (const { zone: z, records: cfRecords } of zoneRecordsList) {
+        if (isSharedPlatformDomain(z.name)) continue;
+        knownOwnedApexes.add(normalizeDomainFqdn(z.name));
         const canonical = await upsertCanonicalDomain(options.workspaceId, z.name);
         touchedDomainIds.add(canonical.id);
 
         const [cfZoneRow] = await db
           .insert(cloudflareZones)
           .values({
+            id: deterministicUuid("cf_zone", canonical.id),
             workspaceId: options.workspaceId,
             domainId: canonical.id,
             connectionId: conn.id,
@@ -549,6 +590,8 @@ export async function syncWorkspaceInfrastructure(options: {
           cfAccountId,
         );
         for (const regDom of cfRegDomains) {
+          if (isSharedPlatformDomain(regDom.fqdn)) continue;
+          knownOwnedApexes.add(normalizeDomainFqdn(regDom.fqdn));
           const canonical = await upsertCanonicalDomain(options.workspaceId, regDom.fqdn);
           touchedDomainIds.add(canonical.id);
           await db
@@ -618,6 +661,13 @@ export async function syncWorkspaceInfrastructure(options: {
         ]);
 
         for (const accDom of accountDomains) {
+          if (isSharedPlatformDomain(accDom.name)) continue;
+          // Only auto-add Vercel account domains that are purchased on Vercel (expiresAt set)
+          // or already known from a registrar / Cloudflare zone so unpurchased external test domains never pollute the list.
+          if (!accDom.expiresAt && !knownOwnedApexes.has(accDom.name)) {
+            continue;
+          }
+          knownOwnedApexes.add(accDom.name);
           const canonical = await upsertCanonicalDomain(options.workspaceId, accDom.name);
           touchedDomainIds.add(canonical.id);
           if (accDom.expiresAt && !canonical.expiresAt) {
@@ -686,6 +736,7 @@ export async function syncWorkspaceInfrastructure(options: {
           const [projRow] = await db
             .insert(vercelProjects)
             .values({
+              id: deterministicUuid("vercel_project", conn.id, p.externalProjectId),
               workspaceId: options.workspaceId,
               connectionId: conn.id,
               vercelTeamId: p.vercelTeamId
@@ -712,7 +763,15 @@ export async function syncWorkspaceInfrastructure(options: {
           if (!projRow) continue;
 
           for (const att of attached) {
-            const apex = normalizeDomainFqdn(att.apexName || deriveApexFromHost(att.name));
+            const rawHost = normalizeDomainFqdn(att.name);
+            const apex = normalizeDomainFqdn(att.apexName || deriveApexFromHost(rawHost));
+            if (isSharedPlatformDomain(rawHost) || isSharedPlatformDomain(apex)) {
+              continue;
+            }
+            // Skip unverified stale project attachments that do not correspond to any owned registrar/Cloudflare domain
+            if (!att.verified && !knownOwnedApexes.has(apex)) {
+              continue;
+            }
             const canonical = await upsertCanonicalDomain(options.workspaceId, apex);
             touchedDomainIds.add(canonical.id);
 
@@ -969,6 +1028,7 @@ export async function addManualDomainToWorkspace(options: {
   const [created] = await db
     .insert(domains)
     .values({
+      id: deterministicUuid("domain", options.workspaceId, normalized),
       workspaceId: options.workspaceId,
       fqdn: normalized,
       unicodeName: normalized,
@@ -1028,6 +1088,68 @@ export async function addManualDomainToWorkspace(options: {
 
   const list = await listWorkspaceDomains(options.workspaceId, { q: normalized });
   return list.find((d) => d.id === created!.id)!;
+}
+
+export async function ensureWorkspaceDomainsHydrated(options: {
+  workspaceId: string;
+  actorUserId: string;
+  ipAddress: string | null;
+  userAgent: string | null;
+}): Promise<void> {
+  const db = await getDb();
+  const [existingDom] = await db
+    .select({ id: domains.id })
+    .from(domains)
+    .where(eq(domains.workspaceId, options.workspaceId))
+    .limit(1);
+
+  if (existingDom) return;
+
+  const conns = await db
+    .select({ id: providerConnections.id, status: providerConnections.status })
+    .from(providerConnections)
+    .where(eq(providerConnections.workspaceId, options.workspaceId));
+
+  if (!conns.some((c) => c.status !== "disconnected")) return;
+
+  await syncWorkspaceInfrastructure(options).catch(() => undefined);
+}
+
+export async function deleteWorkspaceDomain(options: {
+  workspaceId: string;
+  domainId: string;
+  actorUserId: string;
+  ipAddress: string | null;
+  userAgent: string | null;
+}): Promise<{ deletedFqdn: string }> {
+  const db = await getDb();
+  const [dom] = await db
+    .select()
+    .from(domains)
+    .where(
+      and(
+        eq(domains.id, options.domainId),
+        eq(domains.workspaceId, options.workspaceId),
+      ),
+    )
+    .limit(1);
+
+  if (!dom) {
+    throw new Error("Domain not found in workspace.");
+  }
+
+  await db.delete(domains).where(eq(domains.id, dom.id));
+  await recordAuditEvent({
+    workspaceId: options.workspaceId,
+    actorUserId: options.actorUserId,
+    action: "domain.removed",
+    resourceType: "domain",
+    resourceId: dom.fqdn,
+    outcome: "success",
+    ipAddress: options.ipAddress,
+    userAgent: options.userAgent,
+  });
+  return { deletedFqdn: dom.fqdn };
 }
 
 export async function listWorkspaceDomains(

@@ -4,6 +4,14 @@ All notable changes to **Domyn** will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.6.0] — 2026-11-30
+
+### Fixed & Improved
+
+- Excluded shared platform suffixes (`vercel.app`, `now.sh`, `pages.dev`, etc.) and unverified/unpurchased external Vercel project test domains from owned domain discovery, and added `DELETE /api/domains/[id]` workspace removal.
+- Replaced random domain, Cloudflare zone, and Vercel project UUIDs with deterministic RFC-4122 UUIDs (`src/lib/security/ids.ts`) and added `ensureWorkspaceDomainsHydrated` plus `domainId` fallback recovery on `/api/jobs/[id]/retry` and `/approve`, eliminating cross-Lambda `404 Job not found.` and disappearing domains on serverless hosts.
+- Added DoH NS lookup fallback (`cloudflare-dns.com`, `dns.google`) in `src/lib/dns/verifier.ts` and Cloudflare zone/Edge SSL active confirmation in `src/lib/automation/workflows/cloudflare-protect.ts`.
+
 ## [1.5.0] — 2026-11-30
 
 ### Fixed & Added

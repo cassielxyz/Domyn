@@ -7,6 +7,7 @@ import {
   requireWorkspaceRole,
 } from "@/lib/auth/session";
 import { attachDomainToVercelWorkflow } from "@/lib/automation/workflows/vercel-attach";
+import { ensureWorkspaceDomainsHydrated } from "@/lib/sync/discovery";
 
 const attachSchema = z.object({
   vercelProjectId: z.string().uuid("Valid Vercel project ID is required."),
@@ -25,6 +26,13 @@ export async function POST(
     }
     const { id } = await context.params;
     const parsed = attachSchema.parse(await request.json());
+
+    await ensureWorkspaceDomainsHydrated({
+      workspaceId: ctx.workspace.id,
+      actorUserId: ctx.user.id,
+      ipAddress: ctx.ipAddress,
+      userAgent: ctx.userAgent,
+    });
 
     const job = await attachDomainToVercelWorkflow({
       workspaceId: ctx.workspace.id,

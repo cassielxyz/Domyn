@@ -7,6 +7,7 @@ import {
   requireWorkspaceRole,
 } from "@/lib/auth/session";
 import { startCloudflareProtectionJob } from "@/lib/automation/workflows/cloudflare-protect";
+import { ensureWorkspaceDomainsHydrated } from "@/lib/sync/discovery";
 
 const protectSchema = z
   .object({
@@ -27,6 +28,13 @@ export async function POST(
     const { id } = await context.params;
     const rawBody = await request.text();
     const parsed = protectSchema.parse(rawBody ? JSON.parse(rawBody) : undefined);
+
+    await ensureWorkspaceDomainsHydrated({
+      workspaceId: ctx.workspace.id,
+      actorUserId: ctx.user.id,
+      ipAddress: ctx.ipAddress,
+      userAgent: ctx.userAgent,
+    });
 
     const job = await startCloudflareProtectionJob({
       workspaceId: ctx.workspace.id,

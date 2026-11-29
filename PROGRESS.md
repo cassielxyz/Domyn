@@ -5,6 +5,18 @@
 
 ---
 
+## Checkpoint 14 — Deterministic Serverless IDs, Unpurchased Domain Filtering, & Cross-Lambda Job Recovery
+
+**Completed At:** 2026-11-30  
+**Status:** Complete & Verified
+
+- **Excluded Shared-Platform & Unpurchased Domains:** Filtered `vercel.app`, `now.sh`, `vercel.dev`, and similar shared suffixes (`isSharedPlatformDomain`) out of discovery and deleted legacy `vercel.app` rows automatically during sync; skipped unverified stale Vercel project attachments (`!att.verified`) and unpurchased Vercel account domains unless already owned by a registrar or Cloudflare zone; added `DELETE /api/domains/[id]` + workspace removal button in `DomainDetailSheet`.
+- **Deterministic IDs & Cross-Lambda Hydration:** Added `deterministicUuid` (`src/lib/security/ids.ts`) for `domains`, `cloudflareZones`, and `vercelProjects`, plus `ensureWorkspaceDomainsHydrated` across `/api/domains/[id]`, `/protect-cloudflare`, `/attach-vercel`, `/api/jobs/[id]/retry`, and `/api/jobs/[id]/approve` so domains and jobs never disappear or fail with `404 Job not found.` across stateless serverless instances.
+- **Resilient Live NS & Edge SSL Verification:** Added DNS-over-HTTPS (`cloudflare-dns.com` / `dns.google`) NS resolution fallback (`src/lib/dns/verifier.ts`), honored live Cloudflare zone activation (`zone.status === "active"`) in Step 11–12, and allowed active Cloudflare Universal SSL (`edgeCertStatus === "active"`) completion prior to origin A/CNAME attachment.
+- **Verification:** `pnpm typecheck` (`0` errors), `pnpm lint` (`0` errors, `1` warning), `pnpm test` (14 files, 36 tests), and `pnpm test:e2e` (8 specs).
+
+---
+
 ## Checkpoint 13 — Auto-Sync on Website Open, Serverless Cold-Start Recovery & Expanded Live Discovery
 
 **Completed At:** 2026-11-30  

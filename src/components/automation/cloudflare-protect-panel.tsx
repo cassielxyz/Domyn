@@ -134,6 +134,7 @@ export function CloudflareProtectPanel({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           approved: true,
+          domainId,
           confirmDnssecHandled: confirmDnssec || undefined,
           removeDnssecViaApi:
             Boolean(plan?.dnssecDetected && plan?.registrarSupportsDnssecApi && confirmDnssec) ||
@@ -168,6 +169,8 @@ export function CloudflareProtectPanel({
     try {
       const res = await fetch(`/api/jobs/${encodeURIComponent(job.id)}/retry`, {
         method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ domainId }),
       });
       const data = (await res.json().catch(() => ({}))) as {
         job?: AutomationJobDto;

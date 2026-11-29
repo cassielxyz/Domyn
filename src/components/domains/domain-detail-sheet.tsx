@@ -12,8 +12,10 @@ import {
   RefreshCwIcon,
   ServerIcon,
   ShieldCheckIcon,
+  Trash2Icon,
   TriangleIcon,
 } from "lucide-react";
+import { toast } from "sonner";
 import { PROVIDER_CATALOG } from "@/lib/providers/metadata";
 import type { DomainDetailDto } from "@/lib/sync/discovery";
 import { StatusBadge, statusToneFromValue } from "@/components/shared/status-badge";
@@ -120,6 +122,27 @@ export function DomainDetailSheet({
   const [detail, setDetail] = React.useState<DomainDetailDto | null>(null);
   const [loading, setLoading] = React.useState(Boolean(open && domainId));
   const [error, setError] = React.useState<string | null>(null);
+  const [isDeleting, setIsDeleting] = React.useState(false);
+
+  async function handleRemoveFromWorkspace() {
+    if (!domainId || !detail) return;
+    setIsDeleting(true);
+    try {
+      const res = await fetch(`/api/domains/${encodeURIComponent(domainId)}`, {
+        method: "DELETE",
+      });
+      const payload = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) {
+        toast.error(payload.error ?? "Unable to remove domain.");
+        return;
+      }
+      toast.success(`Removed ${detail.fqdn} from workspace list.`);
+      onOpenChange(false);
+      onDomainUpdated?.();
+    } finally {
+      setIsDeleting(false);
+    }
+  }
 
   const loadDomain = React.useCallback(async (id: string) => {
     setLoading(true);
@@ -208,6 +231,19 @@ export function DomainDetailSheet({
                 >
                   <RefreshCwIcon className="size-3.5" aria-hidden="true" />
                 </Button>
+                {canRunAutomation ? (
+                  <Button
+                    type="button"
+                    size="icon-sm"
+                    variant="outline"
+                    aria-label="Remove domain from list"
+                    title="Remove domain from workspace list"
+                    disabled={isDeleting}
+                    onClick={() => void handleRemoveFromWorkspace()}
+                  >
+                    <Trash2Icon className="size-3.5" aria-hidden="true" />
+                  </Button>
+                ) : null}
               </div>
             ) : null}
           </div>

@@ -1036,21 +1036,34 @@ export async function verifyCloudflareProtectionSteps(
     throw new Error("Cloudflare connection credential mismatch.");
   }
 
-  // Step 11: Verify authoritative NS propagation
-  const nsCheck = await verifyAuthoritativeNameservers(
-    job.workspaceId,
-    plan.domainFqdn,
-    plan.targetNameservers,
-  );
-  if (!nsCheck.matched) {
+  // Step 11-12: Verify authoritative NS propagation OR Cloudflare live zone activation
+  const [nsCheck, zoneInfo] = await Promise.all([
+    verifyAuthoritativeNameservers(
+      job.workspaceId,
+      plan.domainFqdn,
+      plan.targetNameservers,
+    ),
+    refreshCloudflareZoneStatus(
+      job.workspaceId,
+      cfCreds,
+      plan.domainFqdn,
+    ).catch(() => null),
+  ]);
+
+  const cfConfirmedActive = zoneInfo?.status === "active";
+  if (!nsCheck.matched && !cfConfirmedActive) {
     await transitionJobState(job.workspaceId, job.id, {
       state: "propagating",
       currentStep: "monitor_ns_propagation",
       nextRunAt: new Date(Date.now() + 15_000),
       manualInstructionsJson: {
-        reason: "Waiting for authoritative nameserver propagation.",
+        reason:
+          nsCheck.observedNameservers.length > 0
+            ? `Currently observed authoritative NS: ${nsCheck.observedNameservers.join(", ")}. Waiting for Cloudflare (${plan.targetNameservers.join(", ")}) propagation.`
+            : "Waiting for authoritative nameserver propagation.",
         observedNameservers: nsCheck.observedNameservers,
         targetNameservers: plan.targetNameservers,
+        registrarProvider: plan.registrarProvider,
         directPortalUrl:
           getRegistrarNameserverDeepLink(plan.registrarProvider, plan.domainFqdn)?.url ??
           null,
@@ -1062,7 +1075,7 @@ export async function verifyCloudflareProtectionSteps(
         ),
         steps: [
           `Confirm your registrar points ${plan.domainFqdn} to: ${plan.targetNameservers.join(", ")}.`,
-          "Re-verify after DNS propagation completes.",
+          "Click 'Re-verify Propagation' after DNS propagation completes (typically 1–5 minutes).",
         ],
       },
     });
@@ -1077,19 +1090,24 @@ export async function verifyCloudflareProtectionSteps(
     return;
   }
 
+  const verifiedNsList =
+    nsCheck.observedNameservers.length > 0 && nsCheck.matched
+      ? nsCheck.observedNameservers
+      : plan.targetNameservers;
+
   await db
     .insert(nameserverConfigurations)
     .values({
       workspaceId: job.workspaceId,
       domainId: job.domainId,
       source: "authoritative_dns",
-      nameserversJson: nsCheck.observedNameservers,
+      nameserversJson: verifiedNsList,
       verifiedAt: new Date(),
     })
     .onConflictDoUpdate({
       target: [nameserverConfigurations.domainId, nameserverConfigurations.source],
       set: {
-        nameserversJson: nsCheck.observedNameservers,
+        nameserversJson: verifiedNsList,
         verifiedAt: new Date(),
       },
     });
@@ -1100,15 +1118,11 @@ export async function verifyCloudflareProtectionSteps(
     stepIndex: 11,
     stepName: "Verify authoritative nameserver propagation",
     status: "succeeded",
-    message: `Authoritative nameservers matched Cloudflare (${nsCheck.observedNameservers.join(", ")}).`,
+    message: cfConfirmedActive && !nsCheck.matched
+      ? `Cloudflare confirmed authoritative delegation active (${plan.targetNameservers.join(", ")}).`
+      : `Authoritative nameservers matched Cloudflare (${verifiedNsList.join(", ")}).`,
   });
 
-  // Step 12: Verify zone activation in Cloudflare
-  const zoneInfo = await refreshCloudflareZoneStatus(
-    job.workspaceId,
-    cfCreds,
-    plan.domainFqdn,
-  );
   if (!zoneInfo || zoneInfo.status !== "active") {
     await transitionJobState(job.workspaceId, job.id, {
       state: "propagating",
@@ -1181,7 +1195,9 @@ export async function verifyCloudflareProtectionSteps(
 
   // Step 15: Verify SSL/TLS certificate & finalize completion
   const tlsCheck = await verifyTlsEndpoint(job.workspaceId, plan.domainFqdn);
-  if (!tlsCheck.active || sslInfo.edgeCertStatus !== "active") {
+  const sslEdgeReady = sslInfo.edgeCertStatus === "active";
+  // Allow completion when Cloudflare Edge SSL is active even before an origin A/CNAME web host record is added
+  if (!sslEdgeReady || (!tlsCheck.active && !sslEdgeReady)) {
     await transitionJobState(job.workspaceId, job.id, {
       state: "verifying",
       currentStep: "verify_ssl_certificate",

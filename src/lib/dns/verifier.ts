@@ -31,6 +31,33 @@ function getLiveDnsResolver(): Resolver {
   return resolver;
 }
 
+async function queryDohNameservers(fqdn: string): Promise<string[]> {
+  const urls = [
+    `https://cloudflare-dns.com/dns-query?name=${encodeURIComponent(fqdn)}&type=NS`,
+    `https://dns.google/resolve?name=${encodeURIComponent(fqdn)}&type=NS`,
+  ];
+  for (const url of urls) {
+    try {
+      const res = await fetch(url, {
+        headers: { Accept: "application/dns-json" },
+        signal: AbortSignal.timeout(3000),
+      });
+      if (!res.ok) continue;
+      const parsed = (await res.json()) as {
+        Answer?: Array<{ type?: number; data?: string }>;
+      };
+      const records = (parsed.Answer ?? [])
+        .filter((a) => a.type === 2 && typeof a.data === "string")
+        .map((a) => a.data!.trim().toLowerCase().replace(/\.+$/, ""))
+        .filter(Boolean);
+      if (records.length > 0) return records;
+    } catch {
+      // Fallback safely to next resolver
+    }
+  }
+  return [];
+}
+
 export async function verifyAuthoritativeNameservers(
   workspaceId: string,
   domain: string,
@@ -66,11 +93,19 @@ export async function verifyAuthoritativeNameservers(
 
   try {
     const resolver = getLiveDnsResolver();
-    const observed = (await resolver.resolveNs(fqdn)).map((ns) =>
+    let observed = (await resolver.resolveNs(fqdn)).map((ns) =>
       ns.trim().toLowerCase().replace(/\.+$/, ""),
     );
-    const matched =
+    let matched =
       expected.length > 0 && expected.every((exp) => observed.includes(exp));
+    if (!matched) {
+      const dohObserved = await queryDohNameservers(fqdn);
+      if (dohObserved.length > 0) {
+        observed = dohObserved;
+        matched =
+          expected.length > 0 && expected.every((exp) => observed.includes(exp));
+      }
+    }
     return {
       matched,
       observedNameservers: observed,
@@ -78,9 +113,12 @@ export async function verifyAuthoritativeNameservers(
       source: "dns_resolver",
     };
   } catch {
+    const dohObserved = await queryDohNameservers(fqdn);
+    const matched =
+      expected.length > 0 && expected.every((exp) => dohObserved.includes(exp));
     return {
-      matched: false,
-      observedNameservers: [],
+      matched,
+      observedNameservers: dohObserved,
       expectedNameservers: expected,
       source: "dns_resolver",
     };

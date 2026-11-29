@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
 import { handleApiError, requireWorkspaceRole } from "@/lib/auth/session";
 import { recordAuditEvent } from "@/lib/automation/audit";
 import {
@@ -6,9 +7,16 @@ import {
   getJobDetail,
   transitionJobState,
 } from "@/lib/automation/engine";
-import "@/lib/automation/workflows/cloudflare-protect";
+import { startCloudflareProtectionJob } from "@/lib/automation/workflows/cloudflare-protect";
+import { ensureWorkspaceDomainsHydrated } from "@/lib/sync/discovery";
 import "@/lib/automation/workflows/vercel-attach";
 import "@/lib/automation/workflows/subdomain-provision";
+
+const retryBodySchema = z
+  .object({
+    domainId: z.string().uuid().optional(),
+  })
+  .optional();
 
 export async function POST(
   request: NextRequest,
@@ -17,8 +25,33 @@ export async function POST(
   try {
     const ctx = await requireWorkspaceRole("automation:run", request.headers);
     const { id } = await context.params;
+    const rawBody = await request.text().catch(() => "");
+    const parsedBody = retryBodySchema.safeParse(
+      rawBody ? JSON.parse(rawBody) : undefined,
+    );
+    const fallbackDomainId = parsedBody.success
+      ? parsedBody.data?.domainId
+      : undefined;
+
     const existing = await getJobDetail(ctx.workspace.id, id);
     if (!existing) {
+      if (fallbackDomainId) {
+        await ensureWorkspaceDomainsHydrated({
+          workspaceId: ctx.workspace.id,
+          actorUserId: ctx.user.id,
+          ipAddress: ctx.ipAddress,
+          userAgent: ctx.userAgent,
+        });
+        const recoveredJob = await startCloudflareProtectionJob({
+          workspaceId: ctx.workspace.id,
+          domainId: fallbackDomainId,
+          actorUserId: ctx.user.id,
+          autoApprove: true,
+          ipAddress: ctx.ipAddress,
+          userAgent: ctx.userAgent,
+        });
+        return NextResponse.json({ job: recoveredJob });
+      }
       return NextResponse.json({ error: "Job not found." }, { status: 404 });
     }
 
