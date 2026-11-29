@@ -4,6 +4,14 @@ All notable changes to **Domyn** will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.3.0] — 2026-11-30
+
+### Changed & Added
+
+- Prioritized `GoDaddy`, `Cloudflare`, and `Vercel` as mandatory onboarding steps and made `Namecheap` and `Name.com` cleanly optional/skippable (with explicit guidance for Namecheap's `$50+ / 20+ domains` API eligibility gate and manual domain fallback).
+- Added real OAuth 2.0 + PKCE start and callback routes (`/api/providers/oauth/[provider]/start` and `/callback`) for Vercel and Cloudflare when server OAuth client credentials are configured.
+- Redesigned `<DomynLogo />` (`src/components/shared/domyn-logo.tsx`) and `src/app/icon.svg` with an adaptive architectural `d`-prism + orbital routing emblem, changed the wordmark to `dymn`, and simplified `<title>` strictly to `dymn`.
+
 ## [1.2.0] — 2026-11-29
 
 ### Changed & Added

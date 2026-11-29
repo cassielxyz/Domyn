@@ -62,7 +62,7 @@ export const PROVIDER_CATALOG: Record<ProviderType, ProviderMetadataSpec> = {
     provider: "cloudflare",
     displayName: "Cloudflare",
     category: "dns_edge",
-    supportedAuthMethods: ["pat"],
+    supportedAuthMethods: ["pat", "oauth"],
     supportsSandbox: false,
     supportsDnssecApi: true,
     supportsNameserverUpdate: false,
@@ -98,10 +98,22 @@ export const PROVIDER_CATALOG: Record<ProviderType, ProviderMetadataSpec> = {
   },
 };
 
-export const PROVIDER_ORDER: ProviderType[] = [
+export const REQUIRED_PROVIDERS: ProviderType[] = [
   "godaddy",
-  "namecheap",
-  "namecom",
   "cloudflare",
   "vercel",
 ];
+
+export const OPTIONAL_PROVIDERS: ProviderType[] = [
+  "namecheap",
+  "namecom",
+];
+
+export const PROVIDER_ORDER: ProviderType[] = [
+  ...REQUIRED_PROVIDERS,
+  ...OPTIONAL_PROVIDERS,
+];
+
+export function isRequiredProvider(provider: ProviderType): boolean {
+  return REQUIRED_PROVIDERS.includes(provider);
+}

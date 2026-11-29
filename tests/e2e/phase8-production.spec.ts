@@ -35,6 +35,7 @@ test.describe("Phase 8 — Production Hardening, Accessibility & Viewport Sweep"
       "/api/jobs",
       "/api/audit",
       "/api/workspaces",
+      "/api/providers/oauth/vercel/start",
     ]) {
       const apiRes = await request.get(apiPath);
       expect(apiRes.status(), `Unauthenticated API denial for ${apiPath}`).toBe(

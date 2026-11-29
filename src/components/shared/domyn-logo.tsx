@@ -29,36 +29,26 @@ export function DomynLogo({
         <rect
           width="32"
           height="32"
-          rx="8"
+          rx="8.5"
           className="fill-foreground"
         />
-        <circle
-          cx="16"
-          cy="16"
-          r="8.25"
-          strokeWidth="1.75"
+        <path
+          d="M11.2 12.6C13.5 9.5 17.5 8.1 21.4 9.2"
+          strokeWidth="1.7"
+          strokeLinecap="round"
+          className="stroke-muted-foreground"
+        />
+        <path
+          d="M18.25 7.75V20.1C18.25 22.65 16.18 24.5 13.6 24.5C11.02 24.5 9 22.55 9 19.95C9 17.35 11.02 15.45 13.6 15.45C15.32 15.45 16.82 16.25 17.65 17.5"
+          strokeWidth="2.4"
+          strokeLinecap="round"
+          strokeLinejoin="round"
           className="stroke-background"
         />
-        <ellipse
-          cx="16"
-          cy="16"
-          rx="4"
-          ry="8.25"
-          strokeWidth="1.5"
-          className="stroke-background"
-        />
-        <line
-          x1="7.75"
-          y1="16"
-          x2="24.25"
-          y2="16"
-          strokeWidth="1.5"
-          className="stroke-background"
-        />
-        <circle cx="22.5" cy="9.5" r="2.75" className="fill-primary" />
+        <circle cx="23.25" cy="9.25" r="2.7" className="fill-primary" />
       </svg>
       {showWordmark ? (
-        <span className={cn(textClass, "text-foreground")}>Domyn</span>
+        <span className={cn(textClass, "text-foreground")}>dymn</span>
       ) : null}
     </span>
   );

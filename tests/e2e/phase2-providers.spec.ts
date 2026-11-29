@@ -27,7 +27,10 @@ test.describe("Phase 2 — Provider Connections UI", () => {
 
     // Reconnect Cloudflare with a new secret token and verify masking
     const secretToken = "cf_live_playwright_secret_token_4421";
-    await page.getByRole("button", { name: "Reconnect" }).nth(3).click();
+    await page
+      .locator("[data-slot='card']", { hasText: "Cloudflare" })
+      .getByRole("button", { name: "Reconnect" })
+      .click();
     await page.getByLabel("Scoped API Token").fill(secretToken);
     await page
       .getByRole("dialog")

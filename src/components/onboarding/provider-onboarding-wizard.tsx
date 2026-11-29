@@ -14,7 +14,12 @@ import {
 import { toast } from "sonner";
 import type { ProviderType } from "@/db/schema";
 import type { SanitizedProviderConnection } from "@/lib/providers/connections";
-import { PROVIDER_CATALOG, PROVIDER_ORDER } from "@/lib/providers/metadata";
+import {
+  isRequiredProvider,
+  PROVIDER_CATALOG,
+  PROVIDER_ORDER,
+  REQUIRED_PROVIDERS,
+} from "@/lib/providers/metadata";
 import { DomynLogo } from "@/components/shared/domyn-logo";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -48,8 +53,10 @@ import { cn } from "@/lib/utils";
 
 interface PlatformGuideSpec {
   loginButtonLabel: string;
+  oauthButtonLabel?: string;
   loginUrl: string;
   loginNote: string;
+  supportsOAuthApi: boolean;
   keyPortalUrl: string;
   keyPortalLabel: string;
   summary: string;
@@ -60,53 +67,28 @@ const PLATFORM_GUIDES: Record<ProviderType, PlatformGuideSpec> = {
   godaddy: {
     loginButtonLabel: "Sign in to GoDaddy (Account / Google SSO)",
     loginUrl: "https://sso.godaddy.com/?app=developer",
+    supportsOAuthApi: false,
     loginNote:
-      "Sign in directly on GoDaddy (including Google SSO & 2FA) in the opened tab, then copy your API Key/Token back here. Domyn never captures your GoDaddy password.",
+      "GoDaddy does not provide a public 3rd-party OAuth API. Sign in directly on GoDaddy (Google SSO / 2FA) in the opened tab, then copy your API Key/Token back here.",
     keyPortalUrl: "https://developer.godaddy.com/keys",
     keyPortalLabel: "Open GoDaddy API Keys Console",
-    summary: "Grants domain inventory sync and explicit nameserver/DNS updates.",
+    summary: "Required: Grants domain inventory sync and explicit nameserver/DNS updates.",
     steps: [
       "Open the GoDaddy API Keys Console using the direct link below.",
       "Click Create New API Key, select Production, and copy your Token or Key/Secret.",
       "Paste the credentials below and click Verify & Connect GoDaddy.",
     ],
   },
-  namecheap: {
-    loginButtonLabel: "Sign in to Namecheap Account",
-    loginUrl: "https://www.namecheap.com/myaccount/login/",
-    loginNote:
-      "Sign in directly on Namecheap (supports 2FA), enable API Access, and copy your ApiUser and ApiKey cleanly below.",
-    keyPortalUrl: "https://ap.www.namecheap.com/settings/tools/apiaccess/",
-    keyPortalLabel: "Open Namecheap API Access Settings",
-    summary: "Enables domain discovery, DNS snapshots, and custom NS updates.",
-    steps: [
-      "Open Namecheap Profile → Tools → Namecheap API Access.",
-      "Toggle API Access ON and add your server public IPv4 to Whitelisted IPs.",
-      "Paste your ApiUser, ApiKey, and Whitelisted ClientIp below.",
-    ],
-  },
-  namecom: {
-    loginButtonLabel: "Sign in to Name.com (Account / Google SSO)",
-    loginUrl: "https://www.name.com/account/login",
-    loginNote:
-      "Sign in directly on Name.com (supports Username/Password or Google Sign-In), then generate an API Token under Security.",
-    keyPortalUrl: "https://www.name.com/account/settings/security/api-tokens",
-    keyPortalLabel: "Open Name.com API Tokens Page",
-    summary: "Authorizes Core API v1 domains, DNS, and automated DNSSEC DS cleanup.",
-    steps: [
-      "Open Name.com Account Settings → Security → API Tokens.",
-      "Create a new API Token and copy both your Account Username and Token.",
-      "Enter Username and API Token below to verify connectivity.",
-    ],
-  },
   cloudflare: {
     loginButtonLabel: "Sign in to Cloudflare (Email / Google / Apple SSO)",
+    oauthButtonLabel: "Sign in with Cloudflare (One-Click OAuth)",
     loginUrl: "https://dash.cloudflare.com/login",
+    supportsOAuthApi: true,
     loginNote:
-      "Sign in directly on Cloudflare (Email, Google SSO, or Apple SSO), then create a least-privilege Scoped API Token.",
+      "Sign in directly on Cloudflare (Email, Google SSO, or Apple SSO), then create a least-privilege Scoped API Token (or configure CLOUDFLARE_OAUTH_CLIENT_ID for zero-key OAuth).",
     keyPortalUrl: "https://dash.cloudflare.com/profile/api-tokens",
     keyPortalLabel: "Open Cloudflare API Tokens Dashboard",
-    summary: "Required for autonomous zone protection, DNS preservation, and Universal SSL.",
+    summary: "Required: Powers autonomous zone protection, DNS preservation, and Universal SSL.",
     steps: [
       "Open My Profile → API Tokens in the Cloudflare dashboard.",
       "Create a Custom Token with Zone:Read/Edit, DNS:Read/Edit, Zone Settings:Edit, and SSL:Read.",
@@ -115,16 +97,48 @@ const PLATFORM_GUIDES: Record<ProviderType, PlatformGuideSpec> = {
   },
   vercel: {
     loginButtonLabel: "Sign in to Vercel (Google / GitHub / Email SSO)",
+    oauthButtonLabel: "Sign in with Vercel (One-Click OAuth)",
     loginUrl: "https://vercel.com/login",
+    supportsOAuthApi: true,
     loginNote:
-      "Sign in directly on Vercel (Google, GitHub, GitLab, or Email), then generate an Access Token to authorize teams and projects.",
+      "Sign in directly on Vercel (Google, GitHub, GitLab, or Email), then generate an Access Token (or configure VERCEL_OAUTH_CLIENT_ID for zero-key OAuth).",
     keyPortalUrl: "https://vercel.com/account/tokens",
     keyPortalLabel: "Open Vercel Account Tokens Page",
-    summary: "Unlocks team & project listing, domain binding, and dynamic DNS verification.",
+    summary: "Required: Unlocks team & project listing, domain binding, and dynamic DNS verification.",
     steps: [
       "Open Vercel Account Settings → Tokens using the link below.",
       "Create a token scoped to your personal account or target Vercel team.",
-      "Paste the Access Token below and complete final setup.",
+      "Paste the Access Token below and continue.",
+    ],
+  },
+  namecheap: {
+    loginButtonLabel: "Sign in to Namecheap Account",
+    loginUrl: "https://www.namecheap.com/myaccount/login/",
+    supportsOAuthApi: false,
+    loginNote:
+      "Namecheap does not offer public OAuth and enforces API eligibility ($50+ balance, 20+ domains, or $50+ 2-year spend). If ineligible, skip this optional step and add domains manually inside Domains.",
+    keyPortalUrl: "https://ap.www.namecheap.com/settings/tools/apiaccess/",
+    keyPortalLabel: "Open Namecheap API Access Settings",
+    summary: "Optional: Syncs Namecheap domains automatically if your account meets API Access criteria.",
+    steps: [
+      "Open Namecheap Profile → Tools → API Access (requires $50+ balance/spend or 20+ domains).",
+      "Toggle API Access ON and add your server public IPv4 to Whitelisted IPs.",
+      "Paste ApiUser, ApiKey, and Whitelisted ClientIp below — or skip if your account does not qualify.",
+    ],
+  },
+  namecom: {
+    loginButtonLabel: "Sign in to Name.com (Account / Google SSO)",
+    loginUrl: "https://www.name.com/account/login",
+    supportsOAuthApi: false,
+    loginNote:
+      "Name.com does not provide public 3rd-party OAuth. Sign in directly on Name.com and create a Core API Token, or skip this optional step and add Name.com domains manually.",
+    keyPortalUrl: "https://www.name.com/account/settings/security/api-tokens",
+    keyPortalLabel: "Open Name.com API Tokens Page",
+    summary: "Optional: Authorizes Name.com Core API v1 domains, DNS, and automated DNSSEC DS cleanup.",
+    steps: [
+      "Open Name.com Account Settings → Security → API Tokens.",
+      "Create a new API Token and copy both your Account Username and Token.",
+      "Enter Username and API Token below — or skip if you do not manage domains on Name.com.",
     ],
   },
 };
@@ -133,12 +147,14 @@ export function ProviderOnboardingWizard({
   initialConnections,
   egressIpv4Hint,
   canManage,
+  oauthConfiguredProviders = { vercel: false, cloudflare: false },
   fullScreen = true,
   onFinished,
 }: {
   initialConnections: SanitizedProviderConnection[];
   egressIpv4Hint: string | null;
   canManage: boolean;
+  oauthConfiguredProviders?: { vercel: boolean; cloudflare: boolean };
   fullScreen?: boolean;
   onFinished?: () => void;
 }) {
@@ -258,6 +274,17 @@ export function ProviderOnboardingWizard({
 
   function handleDirectLoginClick() {
     setAuthOption("direct_login");
+    const isOAuthReady =
+      (currentProvider === "vercel" && oauthConfiguredProviders.vercel) ||
+      (currentProvider === "cloudflare" && oauthConfiguredProviders.cloudflare);
+
+    if (isOAuthReady) {
+      window.location.assign(
+        `${window.location.origin}/api/providers/oauth/${currentProvider}/start?returnTo=/`,
+      );
+      return;
+    }
+
     setOpenedPortalNotice(true);
     window.open(guide.loginUrl, "_blank", "noopener,noreferrer");
     window.setTimeout(() => {
@@ -273,9 +300,19 @@ export function ProviderOnboardingWizard({
     }, 100);
   }
 
-  async function finalizeOnboarding() {
+  async function finalizeOnboarding(nextConns = connections) {
     setIsCompleting(true);
     try {
+      const missingReq = REQUIRED_PROVIDERS.filter(
+        (p) => !nextConns.some((c) => c.provider === p && c.status !== "disconnected"),
+      );
+      if (missingReq.length > 0) {
+        setErrorMsg(
+          `Connect GoDaddy, Cloudflare, and Vercel first. Remaining required: ${missingReq.join(", ")}.`,
+        );
+        return;
+      }
+
       const res = await fetch("/api/onboarding/complete", {
         method: "POST",
       });
@@ -285,12 +322,12 @@ export function ProviderOnboardingWizard({
       };
       if (!res.ok) {
         setErrorMsg(
-          data.error ?? "Connect all 5 required accounts before continuing.",
+          data.error ?? "Connect all required platforms (GoDaddy, Cloudflare, Vercel) before continuing.",
         );
         return;
       }
       toast.success(
-        `All 5 platforms connected. Discovered ${data.synced?.discoveredDomains ?? 0} domain(s).`,
+        `Setup complete. Discovered ${data.synced?.discoveredDomains ?? 0} domain(s).`,
         { id: "onboarding-step", duration: 2500 },
       );
       if (onFinished) {
@@ -333,17 +370,22 @@ export function ProviderOnboardingWizard({
         duration: 2500,
       });
 
-      // Find next unconnected step in order, or finalize once all 5 are connected
-      const nextUnconnected = PROVIDER_ORDER.findIndex(
+      // Advance through required steps sequentially, then optional steps or finish
+      const nextRequiredUnconnected = REQUIRED_PROVIDERS.findIndex(
         (p) =>
           !nextConnections.some(
             (c) => c.provider === p && c.status !== "disconnected",
           ),
       );
-      if (nextUnconnected !== -1) {
-        switchToStep(nextUnconnected);
+      if (nextRequiredUnconnected !== -1) {
+        switchToStep(nextRequiredUnconnected);
+        return;
+      }
+
+      if (stepIndex < PROVIDER_ORDER.length - 1) {
+        switchToStep(stepIndex + 1);
       } else {
-        await finalizeOnboarding();
+        await finalizeOnboarding(nextConnections);
       }
     } finally {
       setIsConnecting(false);
@@ -356,10 +398,18 @@ export function ProviderOnboardingWizard({
       .map((c) => c.provider),
   );
   const completedCount = connectedSet.size;
+  const requiredConnectedCount = REQUIRED_PROVIDERS.filter((p) =>
+    connectedSet.has(p),
+  ).length;
+  const allRequiredConnected =
+    requiredConnectedCount === REQUIRED_PROVIDERS.length;
   const progressPercent = Math.round(
-    (completedCount / PROVIDER_ORDER.length) * 100,
+    (requiredConnectedCount / REQUIRED_PROVIDERS.length) * 100,
   );
-  const allConnected = completedCount === PROVIDER_ORDER.length;
+  const currentIsRequired = isRequiredProvider(currentProvider);
+  const currentOAuthReady =
+    (currentProvider === "vercel" && oauthConfiguredProviders.vercel) ||
+    (currentProvider === "cloudflare" && oauthConfiguredProviders.cloudflare);
 
   return (
     <div
@@ -378,7 +428,8 @@ export function ProviderOnboardingWizard({
             </p>
           </div>
           <Badge variant="outline" className="font-mono text-xs tabular-nums">
-            {completedCount} / {PROVIDER_ORDER.length} Platforms Connected
+            {requiredConnectedCount} / {REQUIRED_PROVIDERS.length} Required ·{" "}
+            {completedCount} / {PROVIDER_ORDER.length} Total
           </Badge>
         </header>
       ) : null}
@@ -399,11 +450,11 @@ export function ProviderOnboardingWizard({
               </h1>
             </div>
             <p className="text-sm text-muted-foreground">
-              Sign in and authorize every registrar, Cloudflare, and Vercel account sequentially to unlock your unified domain control plane.
+              Connect GoDaddy, Cloudflare, and Vercel (required), then optionally connect Namecheap or Name.com if your account has API access.
             </p>
           </div>
           <span className="font-mono text-xs font-medium text-foreground tabular-nums">
-            {progressPercent}% complete
+            {progressPercent}% required complete
           </span>
         </div>
 
@@ -422,17 +473,21 @@ export function ProviderOnboardingWizard({
         </div>
       </div>
 
-      {/* Sequential 5-Step Progress Stepper (Future unconnected steps locked) */}
+      {/* Sequential 5-Step Progress Stepper (GoDaddy/Cloudflare/Vercel Required; Namecheap/Name.com Optional) */}
       <nav
         aria-label="Platform setup steps"
         className="grid grid-cols-2 gap-2 sm:grid-cols-5"
       >
         {PROVIDER_ORDER.map((prov, idx) => {
           const itemSpec = PROVIDER_CATALOG[prov];
+          const itemRequired = isRequiredProvider(prov);
           const isConnected = connectedSet.has(prov);
           const isCurrent = idx === stepIndex;
           const prevConnected =
-            idx === 0 || connectedSet.has(PROVIDER_ORDER[idx - 1]!);
+            idx === 0 ||
+            (idx < REQUIRED_PROVIDERS.length
+              ? connectedSet.has(PROVIDER_ORDER[idx - 1]!)
+              : allRequiredConnected);
           const isUnlocked = isConnected || isCurrent || prevConnected;
 
           return (
@@ -454,7 +509,7 @@ export function ProviderOnboardingWizard({
             >
               <div className="flex items-center justify-between gap-1">
                 <span className="font-mono text-[11px] tabular-nums">
-                  0{idx + 1}
+                  0{idx + 1} · {itemRequired ? "Req" : "Opt"}
                 </span>
                 {isConnected ? (
                   <CheckCircle2Icon
@@ -493,8 +548,10 @@ export function ProviderOnboardingWizard({
                 tone="success"
                 label={`Connected (${existingConn.maskedPreview})`}
               />
-            ) : (
+            ) : currentIsRequired ? (
               <StatusBadge tone="warning" label="Required" />
+            ) : (
+              <StatusBadge tone="neutral" label="Optional" />
             )}
           </div>
 
@@ -509,10 +566,16 @@ export function ProviderOnboardingWizard({
               <LogInIcon className="size-4 shrink-0" aria-hidden="true" />
               <div className="flex flex-col items-start">
                 <span className="text-xs font-semibold leading-tight">
-                  {guide.loginButtonLabel}
+                  {currentOAuthReady && guide.oauthButtonLabel
+                    ? guide.oauthButtonLabel
+                    : guide.loginButtonLabel}
                 </span>
                 <span className="text-[11px] opacity-80 font-normal">
-                  Opens official sign-in portal (supports Google SSO &amp; MFA)
+                  {currentOAuthReady
+                    ? "Direct OAuth 2.0 + PKCE login — no API key needed"
+                    : guide.supportsOAuthApi
+                      ? "Opens official sign-in portal (supports Google / GitHub SSO)"
+                      : "No public 3rd-party OAuth API — opens official sign-in portal"}
                 </span>
               </div>
             </Button>
@@ -540,6 +603,16 @@ export function ProviderOnboardingWizard({
           <CardContent className="grid grid-cols-1 gap-6 pt-5 lg:grid-cols-12">
             {/* Step-by-Step Instructions Panel */}
             <div className="flex flex-col gap-3 lg:col-span-5">
+              {currentProvider === "namecheap" ? (
+                <Alert>
+                  <ShieldCheckIcon className="size-4" />
+                  <AlertTitle>Namecheap API Access Gate</AlertTitle>
+                  <AlertDescription className="text-xs leading-relaxed">
+                    Namecheap requires an account balance of $50+, 20+ domains, or $50+ spend in the last 2 years to enable API Access, and has no public OAuth login. You can skip this optional step below and add Namecheap domains manually in Domains → Add Domain.
+                  </AlertDescription>
+                </Alert>
+              ) : null}
+
               {openedPortalNotice ? (
                 <Alert>
                   <LogInIcon className="size-4" />
@@ -892,15 +965,29 @@ export function ProviderOnboardingWizard({
 
           <CardFooter className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
             <span className="text-xs text-muted-foreground">
-              All 5 platforms must be verified sequentially before entering the dashboard.
+              {currentIsRequired
+                ? "Required: GoDaddy, Cloudflare, and Vercel must be verified before entering dymn."
+                : "Optional: Connect API credentials if eligible, or skip and add domains manually in Domains."}
             </span>
 
             {canManage ? (
-              <div className="flex items-center gap-2">
-                {allConnected ? (
+              <div className="flex flex-wrap items-center gap-2">
+                {!currentIsRequired && stepIndex < PROVIDER_ORDER.length - 1 ? (
                   <Button
                     type="button"
-                    disabled={isCompleting}
+                    variant="ghost"
+                    disabled={isConnecting || isCompleting}
+                    onClick={() => switchToStep(stepIndex + 1)}
+                  >
+                    Skip {spec.displayName} (Optional)
+                  </Button>
+                ) : null}
+
+                {allRequiredConnected ? (
+                  <Button
+                    type="button"
+                    variant={stepIndex === PROVIDER_ORDER.length - 1 ? "default" : "outline"}
+                    disabled={isCompleting || isConnecting}
                     onClick={() => void finalizeOnboarding()}
                   >
                     {isCompleting ? (
@@ -910,15 +997,18 @@ export function ProviderOnboardingWizard({
                       </>
                     ) : (
                       <>
-                        <span>Enter Control Plane</span>
+                        <span>Skip &amp; Launch dymn</span>
                         <ArrowRightIcon className="size-4" aria-hidden="true" />
                       </>
                     )}
                   </Button>
                 ) : null}
+
                 <Button
                   type="submit"
-                  variant={allConnected ? "outline" : "default"}
+                  variant={
+                    !currentIsRequired && allRequiredConnected ? "outline" : "default"
+                  }
                   disabled={isConnecting || isCompleting}
                 >
                   {isConnecting ? (
@@ -933,7 +1023,7 @@ export function ProviderOnboardingWizard({
                     </>
                   ) : (
                     <>
-                      <span>Connect {spec.displayName} &amp; Launch Domyn</span>
+                      <span>Connect {spec.displayName} &amp; Launch dymn</span>
                       <ArrowRightIcon className="size-4" aria-hidden="true" />
                     </>
                   )}

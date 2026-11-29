@@ -17,12 +17,9 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: {
-    default: "Domyn — Autonomous Domain Control Plane",
-    template: "%s · Domyn",
-  },
+  title: "dymn",
   description:
-    "One Dashboard. Every Domain. Fully Automated. Unify GoDaddy, Namecheap, Name.com, Cloudflare, and Vercel.",
+    "One Dashboard. Every Domain. Fully Automated. Unify GoDaddy, Cloudflare, Vercel, Namecheap, and Name.com.",
   icons: {
     icon: [{ url: "/icon.svg", type: "image/svg+xml" }],
     shortcut: "/icon.svg",

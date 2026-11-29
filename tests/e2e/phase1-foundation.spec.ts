@@ -1,8 +1,8 @@
 import { expect, test } from "@playwright/test";
 import { connectAllProvidersViaWizard } from "./helpers/onboard";
 
-test.describe("Phase 1 — Mandatory 5-Step Platform Onboarding, Account Overview & Navigation", () => {
-  test("redirects /login and /register to full-screen 5-step onboarding, unlocks /domains & /settings overview, and adapts cleanly across desktop/tablet/mobile", async ({
+test.describe("Phase 1 — Required/Optional Onboarding, Branding & Account Overview", () => {
+  test("enforces GoDaddy/Cloudflare/Vercel, lets user skip optional Namecheap/Name.com, renders dymn branding, and adapts cleanly across desktop/tablet/mobile", async ({
     page,
   }) => {
     const consoleErrors: string[] = [];
@@ -17,16 +17,19 @@ test.describe("Phase 1 — Mandatory 5-Step Platform Onboarding, Account Overvie
     await page.goto("/register");
     await expect(page).toHaveURL("/");
 
-    // While onboarding is incomplete, ONLY the full-screen onboarding wizard shows (no sidebar chrome)
+    // Verify exact title is "dymn" and wordmark shows "dymn" without sidebar chrome
+    await expect(page).toHaveTitle("dymn");
     await expect(page.getByText("Connect Your Platform Accounts")).toBeVisible();
+    await expect(page.getByText("dymn").first()).toBeVisible();
     await expect(page.getByRole("link", { name: "Domains" })).toHaveCount(0);
 
-    // Connect all 5 platforms sequentially with zero skip bypass
-    await connectAllProvidersViaWizard(page);
+    // Connect required GoDaddy, Cloudflare, Vercel and skip optional Namecheap/Name.com
+    await connectAllProvidersViaWizard(page, { includeOptional: false });
 
     // Root "/" redirects straight to "/domains" once onboarded
     await page.goto("/");
     await expect(page).toHaveURL("/domains");
+    await expect(page).toHaveTitle("dymn");
     await expect(page.getByText("Primary Workspace").first()).toBeVisible();
 
     // Overview has moved into Account & Settings (/settings)

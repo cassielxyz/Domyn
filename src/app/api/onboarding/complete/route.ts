@@ -5,7 +5,7 @@ import { providerConnections } from "@/db/schema";
 import { recordAuditEvent } from "@/lib/automation/audit";
 import { handleApiError, requireWorkspaceRole } from "@/lib/auth/session";
 import { attachSealedVaultCookie } from "@/lib/auth/vault-cookie";
-import { PROVIDER_ORDER } from "@/lib/providers/metadata";
+import { REQUIRED_PROVIDERS } from "@/lib/providers/metadata";
 import { syncWorkspaceInfrastructure } from "@/lib/sync/discovery";
 
 export const ONBOARDED_COOKIE_NAME = "domyn_onboarded";
@@ -23,12 +23,12 @@ export async function POST(request: NextRequest) {
     const connectedTypes = new Set(
       rows.filter((r) => r.status !== "disconnected").map((r) => r.provider),
     );
-    const missing = PROVIDER_ORDER.filter((p) => !connectedTypes.has(p));
+    const missing = REQUIRED_PROVIDERS.filter((p) => !connectedTypes.has(p));
 
     if (missing.length > 0) {
       return NextResponse.json(
         {
-          error: `Connect all required platforms first. Remaining: ${missing.join(", ")}.`,
+          error: `Connect all required platforms first (GoDaddy, Cloudflare, Vercel). Remaining: ${missing.join(", ")}.`,
         },
         { status: 400 },
       );

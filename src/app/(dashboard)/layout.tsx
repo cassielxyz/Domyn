@@ -9,6 +9,7 @@ import { hasWorkspacePermission } from "@/lib/auth/rbac";
 import { getAuthenticatedContext } from "@/lib/auth/session";
 import { listWorkspaceConnections } from "@/lib/providers/connections";
 import { PROVIDER_ORDER } from "@/lib/providers/metadata";
+import { isProviderOAuthConfigured } from "@/lib/providers/oauth";
 
 export const dynamic = "force-dynamic";
 
@@ -62,6 +63,10 @@ export default async function DashboardLayout({
           initialConnections={connections}
           egressIpv4Hint={process.env.DOMYN_EGRESS_IPV4 ?? null}
           canManage={canManage}
+          oauthConfiguredProviders={{
+            vercel: isProviderOAuthConfigured("vercel"),
+            cloudflare: isProviderOAuthConfigured("cloudflare"),
+          }}
           fullScreen
         />
       </main>

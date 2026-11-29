@@ -5,6 +5,18 @@
 
 ---
 
+## Checkpoint 11 — Required vs. Optional Onboarding Gate, OAuth Support, `dymn` Brand & Redesigned Logo
+
+**Completed At:** 2026-11-30  
+**Status:** Complete & Verified
+
+- **Required vs. Optional Providers:** Updated `PROVIDER_ORDER` (`src/lib/providers/metadata.ts`), `(dashboard)/layout.tsx`, and `POST /api/onboarding/complete` so **GoDaddy**, **Cloudflare**, and **Vercel** are required (`REQUIRED_PROVIDERS`) while **Namecheap** and **Name.com** are optional (`OPTIONAL_PROVIDERS`), unblocking Namecheap accounts that do not yet meet Namecheap's `$50+ balance / 20+ domains / $50+ 2-year spend` API Access threshold.
+- **Zero-Key OAuth 2.0 + PKCE Endpoints:** Added `/api/providers/oauth/[provider]/start` and `/callback` (`src/lib/providers/oauth.ts`) supporting direct one-click OAuth for Vercel and Cloudflare when `VERCEL_OAUTH_CLIENT_ID`/`SECRET` or `CLOUDFLARE_OAUTH_CLIENT_ID`/`SECRET` are configured, plus explicit transparency notices where GoDaddy/Namecheap/Name.com do not provide public 3rd-party OAuth APIs.
+- **Redesigned `dymn` Logo, Adaptive Favicon & Title:** Updated `src/app/layout.tsx` metadata title strictly to `"dymn"`, redesigned `<DomynLogo />` (`src/components/shared/domyn-logo.tsx`) with an architectural `d`-prism & orbital routing emblem + `"dymn"` wordmark, and synced the dark/light adaptive SVG favicon (`src/app/icon.svg`).
+- **Verification:** `pnpm typecheck` (`0` errors), `pnpm lint` (`0` errors, `1` `@next/next/no-location-assign-relative-destination` warning), `pnpm test` (12 files, 32 tests), and `pnpm test:e2e` (8 specs).
+
+---
+
 ## Checkpoint 10 — Mandatory Sequential Login Gate, Vault Recovery Cookie, Account Overview in Settings & Adaptive Brand Identity
 
 **Completed At:** 2026-11-29  
