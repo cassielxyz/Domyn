@@ -33,6 +33,7 @@ import {
   verifyVercelAttachment,
 } from "@/lib/providers/registry";
 import { isCriticalDnsRecord } from "@/lib/sync/discovery";
+import { resolveWorkspaceVercelProject } from "./vercel-attach";
 import {
   isCloudflareProxyEligible,
   validateDnsRecordInput,
@@ -161,6 +162,7 @@ export async function createSubdomainWorkflow(input: {
   domainId: string;
   label: string;
   vercelProjectId?: string | null;
+  vercelProjectName?: string | null;
   targetType?: "CNAME" | "A" | "AAAA";
   targetValue?: string;
   proxied?: boolean;
@@ -242,21 +244,11 @@ export async function createSubdomainWorkflow(input: {
   let vercelVerified = false;
 
   if (input.vercelProjectId) {
-    const [projRow] = await db
-      .select({
-        project: vercelProjects,
-        externalTeamId: vercelTeams.vercelTeamId,
-      })
-      .from(vercelProjects)
-      .leftJoin(vercelTeams, eq(vercelProjects.vercelTeamId, vercelTeams.id))
-      .where(
-        and(
-          eq(vercelProjects.id, input.vercelProjectId),
-          eq(vercelProjects.workspaceId, input.workspaceId),
-        ),
-      )
-      .limit(1);
-    if (!projRow) throw new Error("Selected Vercel project not found.");
+    const projRow = await resolveWorkspaceVercelProject(
+      input.workspaceId,
+      input.vercelProjectId,
+      input.vercelProjectName,
+    );
 
     vercelProjectRow = projRow.project;
     externalTeamId = projRow.externalTeamId;
@@ -585,6 +577,7 @@ export async function reassignSubdomainWorkflow(input: {
   workspaceId: string;
   subdomainId: string;
   vercelProjectId?: string | null;
+  vercelProjectName?: string | null;
   targetType?: "CNAME" | "A" | "AAAA";
   targetValue?: string;
   proxied?: boolean;
@@ -650,21 +643,11 @@ export async function reassignSubdomainWorkflow(input: {
   let vercelVerified = false;
 
   if (input.vercelProjectId) {
-    const [newProj] = await db
-      .select({
-        project: vercelProjects,
-        externalTeamId: vercelTeams.vercelTeamId,
-      })
-      .from(vercelProjects)
-      .leftJoin(vercelTeams, eq(vercelProjects.vercelTeamId, vercelTeams.id))
-      .where(
-        and(
-          eq(vercelProjects.id, input.vercelProjectId),
-          eq(vercelProjects.workspaceId, input.workspaceId),
-        ),
-      )
-      .limit(1);
-    if (!newProj) throw new Error("Target Vercel project not found.");
+    const newProj = await resolveWorkspaceVercelProject(
+      input.workspaceId,
+      input.vercelProjectId,
+      input.vercelProjectName,
+    );
     newProjId = newProj.project.id;
 
     const { credentials: vcCreds } = await loadDecryptedProviderConnection(

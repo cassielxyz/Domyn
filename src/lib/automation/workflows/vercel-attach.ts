@@ -38,6 +38,7 @@ import {
   upsertCloudflareRecord,
   verifyVercelAttachment,
 } from "@/lib/providers/registry";
+import { deterministicUuid } from "@/lib/security/ids";
 import { isCriticalDnsRecord } from "@/lib/sync/discovery";
 
 export interface WorkspaceVercelProjectItem {
@@ -100,6 +101,7 @@ export async function listWorkspaceVercelProjects(
         const [teamRow] = await db
           .insert(vercelTeams)
           .values({
+            id: deterministicUuid("vercel_team", conn.id, team.vercelTeamId),
             workspaceId,
             connectionId: conn.id,
             vercelTeamId: team.vercelTeamId,
@@ -132,6 +134,7 @@ export async function listWorkspaceVercelProjects(
         await db
           .insert(vercelProjects)
           .values({
+            id: deterministicUuid("vercel_project", conn.id, proj.externalProjectId),
             workspaceId,
             connectionId: conn.id,
             vercelTeamId: teamDbId,
@@ -186,6 +189,67 @@ export async function listWorkspaceVercelProjects(
   };
 }
 
+export async function resolveWorkspaceVercelProject(
+  workspaceId: string,
+  vercelProjectId: string,
+  fallbackProjectName?: string | null,
+): Promise<{
+  project: typeof vercelProjects.$inferSelect;
+  externalTeamId: string | null;
+  teamName: string | null;
+}> {
+  const db = await getDb();
+  const findById = async () => {
+    const [row] = await db
+      .select({
+        project: vercelProjects,
+        externalTeamId: vercelTeams.vercelTeamId,
+        teamName: vercelTeams.name,
+      })
+      .from(vercelProjects)
+      .leftJoin(vercelTeams, eq(vercelProjects.vercelTeamId, vercelTeams.id))
+      .where(
+        and(
+          eq(vercelProjects.id, vercelProjectId),
+          eq(vercelProjects.workspaceId, workspaceId),
+        ),
+      )
+      .limit(1);
+    return row ?? null;
+  };
+
+  let found = await findById();
+  if (found) return found;
+
+  // Cold serverless Lambda or stale project ID: refresh live Vercel projects and match cleanly
+  await listWorkspaceVercelProjects(workspaceId, { refresh: true }).catch(
+    () => undefined,
+  );
+  found = await findById();
+  if (found) return found;
+
+  if (fallbackProjectName) {
+    const [byName] = await db
+      .select({
+        project: vercelProjects,
+        externalTeamId: vercelTeams.vercelTeamId,
+        teamName: vercelTeams.name,
+      })
+      .from(vercelProjects)
+      .leftJoin(vercelTeams, eq(vercelProjects.vercelTeamId, vercelTeams.id))
+      .where(
+        and(
+          eq(vercelProjects.workspaceId, workspaceId),
+          eq(vercelProjects.name, fallbackProjectName),
+        ),
+      )
+      .limit(1);
+    if (byName) return byName;
+  }
+
+  throw new Error("Selected Vercel project not found.");
+}
+
 export async function attachDomainToVercelWorkflow(input: {
   workspaceId: string;
   domainId: string;
@@ -209,22 +273,10 @@ export async function attachDomainToVercelWorkflow(input: {
     .limit(1);
   if (!dom) throw new Error("Domain not found in workspace.");
 
-  const [projRow] = await db
-    .select({
-      project: vercelProjects,
-      externalTeamId: vercelTeams.vercelTeamId,
-      teamName: vercelTeams.name,
-    })
-    .from(vercelProjects)
-    .leftJoin(vercelTeams, eq(vercelProjects.vercelTeamId, vercelTeams.id))
-    .where(
-      and(
-        eq(vercelProjects.id, input.vercelProjectId),
-        eq(vercelProjects.workspaceId, input.workspaceId),
-      ),
-    )
-    .limit(1);
-  if (!projRow) throw new Error("Selected Vercel project not found.");
+  const projRow = await resolveWorkspaceVercelProject(
+    input.workspaceId,
+    input.vercelProjectId,
+  );
 
   const includeWww = input.includeWwwRedirect !== false;
   const apexCanonical = input.apexAsCanonical !== false;

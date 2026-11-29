@@ -5,6 +5,17 @@
 
 ---
 
+## Checkpoint 15 — Serverless Vercel Project Recovery & Strict Owned-Domain Filtering
+
+**Completed At:** 2026-11-30  
+**Status:** Complete & Verified
+
+- **Fixed `"Selected Vercel project not found."` in Subdomain & Vercel Attach Flows:** Added `resolveWorkspaceVercelProject` (`src/lib/automation/workflows/vercel-attach.ts`) with deterministic `vercelProjects` & `vercelTeams` UUIDs, automatic refresh + `vercelProjectName` fallback lookup across cold Lambdas, `ensureWorkspaceDomainsHydrated` checking both `domains` and `vercelProjects`, and hydration wiring across `SubdomainsPage`, `/api/subdomains`, `/api/subdomains/[id]`, `/api/subdomains/[id]/verify`, and `/api/vercel/projects`.
+- **Strict Owned-Domain Discovery & Pruning:** Filtered GoDaddy domains strictly to active/owned statuses (`ACTIVE`, `LOCKED`, `PENDING_TRANSFER`, `TRANSFERRED_IN`), excluded expired Namecheap domains and `deleted`/`moved` Cloudflare zones, ensured Vercel project attachments only bind onto owned registrar/Cloudflare/manually-added apex domains (`knownOwnedApexes.has(apex)`), and automatically pruned legacy orphaned unpurchased rows (`cassielae.me`, `jesowin.live`, `qd.je`, `vercel.app`).
+- **Verification:** `pnpm typecheck` (`0` errors), `pnpm lint` (`0` errors, `1` warning), `pnpm test` (14 files, 36 tests), and `pnpm test:e2e` (8 specs).
+
+---
+
 ## Checkpoint 14 — Deterministic Serverless IDs, Unpurchased Domain Filtering, & Cross-Lambda Job Recovery
 
 **Completed At:** 2026-11-30  

@@ -190,16 +190,17 @@ export async function listNamecheapDomains(
     if (rows.length === 0) break;
 
     for (const row of rows) {
+      const isExpired =
+        String(row["@_IsExpired"] ?? "false").toLowerCase() === "true";
+      if (isExpired) continue;
       const fqdn = normalizeDomainFqdn(String(row["@_Name"] ?? ""));
+      if (!fqdn) continue;
       const usesOurDns = String(row["@_IsOurDNS"] ?? "false").toLowerCase() === "true";
       const nsList = await getNamecheapNameservers(creds, fqdn).catch(() => []);
       domains.push({
         fqdn,
         externalDomainId: row["@_ID"] ?? fqdn,
-        status:
-          String(row["@_IsExpired"] ?? "false").toLowerCase() === "true"
-            ? "expired"
-            : "active",
+        status: "active",
         expiresAt: row["@_Expires"] ? new Date(row["@_Expires"]) : null,
         autoRenew: String(row["@_AutoRenew"] ?? "false").toLowerCase() === "true",
         transferLocked: String(row["@_IsLocked"] ?? "false").toLowerCase() === "true",

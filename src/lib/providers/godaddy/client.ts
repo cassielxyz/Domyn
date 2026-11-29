@@ -135,7 +135,17 @@ export async function listGoDaddyDomains(
     if (!Array.isArray(items) || items.length === 0) break;
 
     const batchResults = await Promise.allSettled(
-      items.map(async (item) => {
+      items
+        .filter((item) => {
+          const upper = (item.status ?? "ACTIVE").toUpperCase();
+          return (
+            upper === "ACTIVE" ||
+            upper === "LOCKED" ||
+            upper === "PENDING_TRANSFER" ||
+            upper === "TRANSFERRED_IN"
+          );
+        })
+        .map(async (item) => {
         const fqdn = normalizeDomainFqdn(item.domain);
         let nameservers = (item.nameServers ?? []).map((ns) => ns.toLowerCase());
         if (nameservers.length === 0) {

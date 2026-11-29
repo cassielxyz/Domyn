@@ -4,6 +4,8 @@ import { eq } from "drizzle-orm";
 import { createIsolatedTestDb, setTestDbOverride } from "@/db";
 import { domains } from "@/db/schema";
 import { connectWorkspaceProvider } from "@/lib/providers/connections";
+import { getMockWorkspaceState } from "@/lib/providers/mock/store";
+import { resolveWorkspaceVercelProject } from "@/lib/automation/workflows/vercel-attach";
 import {
   addManualDomainToWorkspace,
   getWorkspaceDomainDetail,
@@ -100,6 +102,32 @@ describe("Unified Domain Discovery & Multi-Provider Deduplication", () => {
       },
     });
 
+    // Attach preview .vercel.app and unpurchased external domain on Vercel before sync
+    const mockState = getMockWorkspaceState(ws);
+    const acmeProj = mockState.vercelProjects[0]!;
+    const existingAtt = mockState.vercelAttachments.get(acmeProj.externalProjectId) ?? [];
+    mockState.vercelAttachments.set(acmeProj.externalProjectId, [
+      ...existingAtt,
+      {
+        name: "my-preview-app.vercel.app",
+        apexName: "vercel.app",
+        projectId: acmeProj.externalProjectId,
+        verified: true,
+        redirect: null,
+        redirectStatusCode: null,
+        verification: [],
+      },
+      {
+        name: "unpurchased-test.me",
+        apexName: "unpurchased-test.me",
+        projectId: acmeProj.externalProjectId,
+        verified: false,
+        redirect: null,
+        redirectStatusCode: null,
+        verification: [],
+      },
+    ]);
+
     const summary1 = await syncWorkspaceInfrastructure({
       workspaceId: ws,
       actorUserId: actor,
@@ -127,6 +155,16 @@ describe("Unified Domain Discovery & Multi-Provider Deduplication", () => {
     expect(fqdns).toContain("launchcraft.dev");
     expect(fqdns).toContain("atlasmail.org");
     expect(fqdns).toContain("veloceapp.net");
+    expect(fqdns).not.toContain("vercel.app");
+    expect(fqdns).not.toContain("unpurchased-test.me");
+
+    // Verify resolveWorkspaceVercelProject recovers across stale UUIDs using fallback name
+    const resolvedByName = await resolveWorkspaceVercelProject(
+      ws,
+      "00000000-0000-4000-8000-000000000099",
+      acmeProj.name,
+    );
+    expect(resolvedByName.project.name).toBe(acmeProj.name);
 
     const acme = all.find((d) => d.fqdn === "acmecloud.io")!;
     expect(acme.registrarProvider).toBe("godaddy");

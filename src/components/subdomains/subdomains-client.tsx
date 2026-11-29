@@ -197,6 +197,10 @@ export function SubdomainsClient({
           domainId,
           label: label.trim().toLowerCase(),
           vercelProjectId: targetMode === "vercel" ? vercelProjectId : null,
+          vercelProjectName:
+            targetMode === "vercel"
+              ? (projects.find((p) => p.id === vercelProjectId)?.name ?? null)
+              : null,
           targetType: targetMode === "custom" ? customType : undefined,
           targetValue: targetMode === "custom" ? customValue.trim() : undefined,
           proxied: targetMode === "custom" ? customProxied : false,
@@ -244,6 +248,10 @@ export function SubdomainsClient({
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             vercelProjectId: editMode === "vercel" ? editProjectId : null,
+            vercelProjectName:
+              editMode === "vercel"
+                ? (projects.find((p) => p.id === editProjectId)?.name ?? null)
+                : null,
             targetType: editMode === "custom" ? editCustomType : undefined,
             targetValue:
               editMode === "custom" ? editCustomValue.trim() : undefined,

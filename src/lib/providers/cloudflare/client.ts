@@ -162,6 +162,9 @@ export async function listCloudflareZones(
     >(res.text);
 
     for (const z of parsed.result) {
+      if (z.status === "deleted" || z.status === "moved") {
+        continue;
+      }
       out.push({
         cfZoneId: z.id,
         cfAccountId: z.account.id,

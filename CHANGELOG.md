@@ -4,6 +4,13 @@ All notable changes to **Domyn** will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.7.0] — 2026-11-30
+
+### Fixed & Improved
+
+- Fixed `"Selected Vercel project not found."` when creating/updating subdomains across serverless instances by deterministic-ID aligning `vercelProjects` / `vercelTeams`, hydrating both `domains` and `vercelProjects` in `ensureWorkspaceDomainsHydrated`, and adding `resolveWorkspaceVercelProject` refresh + project-name fallback.
+- Filtered out unpurchased/cancelled/expired domains in GoDaddy (`ACTIVE`/`LOCKED`/`PENDING_TRANSFER`/`TRANSFERRED_IN` only), Namecheap (`IsExpired === false`), Cloudflare (`deleted`/`moved` excluded), and Vercel project bindings (only binding to owned registrar/Cloudflare/manually-added apexes and auto-pruning legacy unpurchased rows).
+
 ## [1.6.0] — 2026-11-30
 
 ### Fixed & Improved

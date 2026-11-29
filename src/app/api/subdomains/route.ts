@@ -5,11 +5,13 @@ import {
   createSubdomainWorkflow,
   listWorkspaceSubdomains,
 } from "@/lib/automation/workflows/subdomain-provision";
+import { ensureWorkspaceDomainsHydrated } from "@/lib/sync/discovery";
 
 const createSubdomainSchema = z.object({
   domainId: z.string().uuid("Valid root domain ID is required."),
   label: z.string().trim().min(1, "Subdomain label is required.").max(63),
   vercelProjectId: z.string().uuid().nullable().optional(),
+  vercelProjectName: z.string().trim().max(120).nullable().optional(),
   targetType: z.enum(["CNAME", "A", "AAAA"]).optional(),
   targetValue: z.string().trim().optional(),
   proxied: z.boolean().optional(),
@@ -37,11 +39,19 @@ export async function POST(request: NextRequest) {
     const ctx = await requireWorkspaceRole("subdomain:manage", request.headers);
     const parsed = createSubdomainSchema.parse(await request.json());
 
+    await ensureWorkspaceDomainsHydrated({
+      workspaceId: ctx.workspace.id,
+      actorUserId: ctx.user.id,
+      ipAddress: ctx.ipAddress,
+      userAgent: ctx.userAgent,
+    });
+
     const subdomain = await createSubdomainWorkflow({
       workspaceId: ctx.workspace.id,
       domainId: parsed.domainId,
       label: parsed.label,
       vercelProjectId: parsed.vercelProjectId ?? null,
+      vercelProjectName: parsed.vercelProjectName ?? null,
       targetType: parsed.targetType,
       targetValue: parsed.targetValue,
       proxied: parsed.proxied,

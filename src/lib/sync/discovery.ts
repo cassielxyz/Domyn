@@ -1,6 +1,7 @@
 import { and, asc, desc, eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import {
+  auditEvents,
   automationJobs,
   cloudflareZones,
   dnsRecords,
@@ -334,17 +335,32 @@ export async function syncWorkspaceInfrastructure(options: {
   const touchedDomainIds = new Set<string>();
   let syncedConnections = 0;
 
-  // Remove any legacy shared-platform domains (e.g. vercel.app) stored from older syncs
-  const existingRowsBeforeSync = await db
-    .select({ id: domains.id, fqdn: domains.fqdn })
-    .from(domains)
-    .where(eq(domains.workspaceId, options.workspaceId));
+  // Remove any legacy shared-platform domains (e.g. vercel.app) and load explicitly manually added domains
+  const [existingRowsBeforeSync, manualAddEvents] = await Promise.all([
+    db
+      .select({ id: domains.id, fqdn: domains.fqdn })
+      .from(domains)
+      .where(eq(domains.workspaceId, options.workspaceId)),
+    db
+      .select({ resourceId: auditEvents.resourceId })
+      .from(auditEvents)
+      .where(
+        and(
+          eq(auditEvents.workspaceId, options.workspaceId),
+          eq(auditEvents.action, "domain.added_manual"),
+        ),
+      ),
+  ]);
+
   const knownOwnedApexes = new Set<string>();
+  for (const ev of manualAddEvents) {
+    if (ev.resourceId && !isSharedPlatformDomain(ev.resourceId)) {
+      knownOwnedApexes.add(normalizeDomainFqdn(ev.resourceId));
+    }
+  }
   for (const row of existingRowsBeforeSync) {
     if (isSharedPlatformDomain(row.fqdn)) {
       await db.delete(domains).where(eq(domains.id, row.id));
-    } else {
-      knownOwnedApexes.add(row.fqdn);
     }
   }
 
@@ -768,8 +784,9 @@ export async function syncWorkspaceInfrastructure(options: {
             if (isSharedPlatformDomain(rawHost) || isSharedPlatformDomain(apex)) {
               continue;
             }
-            // Skip unverified stale project attachments that do not correspond to any owned registrar/Cloudflare domain
-            if (!att.verified && !knownOwnedApexes.has(apex)) {
+            // Only map Vercel projects onto domains owned in a Registrar, Cloudflare Zone, or manually added by the user.
+            // Never turn unpurchased external Vercel project bindings into owned domains.
+            if (!knownOwnedApexes.has(apex)) {
               continue;
             }
             const canonical = await upsertCanonicalDomain(options.workspaceId, apex);
@@ -891,11 +908,26 @@ export async function syncWorkspaceInfrastructure(options: {
     }
   }
 
-  // 4. Recompute unified overallStatus for all workspace domains
-  const allDomains = await db
+  // 4. Prune legacy orphaned Vercel-only unpurchased domains safely when sync succeeded cleanly,
+  //    then recompute unified overallStatus for all remaining owned workspace domains
+  const allDomainsBeforePrune = await db
     .select()
     .from(domains)
     .where(eq(domains.workspaceId, options.workspaceId));
+
+  const allDomains: Array<typeof domains.$inferSelect> = [];
+  for (const dom of allDomainsBeforePrune) {
+    if (
+      errors.length === 0 &&
+      dom.registrarProvider === "external_unconnected" &&
+      !dom.registrarConnectionId &&
+      !knownOwnedApexes.has(dom.fqdn)
+    ) {
+      await db.delete(domains).where(eq(domains.id, dom.id));
+      continue;
+    }
+    allDomains.push(dom);
+  }
 
   for (const dom of allDomains) {
     const mappings = await db
@@ -1097,20 +1129,36 @@ export async function ensureWorkspaceDomainsHydrated(options: {
   userAgent: string | null;
 }): Promise<void> {
   const db = await getDb();
-  const [existingDom] = await db
-    .select({ id: domains.id })
-    .from(domains)
-    .where(eq(domains.workspaceId, options.workspaceId))
-    .limit(1);
+  const [existingDom, conns] = await Promise.all([
+    db
+      .select({ id: domains.id })
+      .from(domains)
+      .where(eq(domains.workspaceId, options.workspaceId))
+      .limit(1),
+    db
+      .select({
+        id: providerConnections.id,
+        provider: providerConnections.provider,
+        status: providerConnections.status,
+      })
+      .from(providerConnections)
+      .where(eq(providerConnections.workspaceId, options.workspaceId)),
+  ]);
 
-  if (existingDom) return;
+  const activeConns = conns.filter((c) => c.status !== "disconnected");
+  if (activeConns.length === 0) return;
 
-  const conns = await db
-    .select({ id: providerConnections.id, status: providerConnections.status })
-    .from(providerConnections)
-    .where(eq(providerConnections.workspaceId, options.workspaceId));
+  let needsVercelProjects = false;
+  if (activeConns.some((c) => c.provider === "vercel")) {
+    const [existingProj] = await db
+      .select({ id: vercelProjects.id })
+      .from(vercelProjects)
+      .where(eq(vercelProjects.workspaceId, options.workspaceId))
+      .limit(1);
+    needsVercelProjects = !existingProj;
+  }
 
-  if (!conns.some((c) => c.status !== "disconnected")) return;
+  if (existingDom.length > 0 && !needsVercelProjects) return;
 
   await syncWorkspaceInfrastructure(options).catch(() => undefined);
 }
